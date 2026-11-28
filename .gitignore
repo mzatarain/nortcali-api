@@ -33,3 +33,6 @@ build/
 
 ### VS Code ###
 .vscode/
+
+# Graphify (grafo local del código)
+graphify-out/
