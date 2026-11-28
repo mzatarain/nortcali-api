@@ -32,6 +32,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
@@ -499,5 +501,68 @@ class OrderServiceImplTest {
 
         verify(orderRepo).findByRestaurantAndStatusInAndDate(1L, expected, start, end, pageable);
         verify(orderRepo, never()).findByRestaurantAndDate(any(), any(), any(), any());
+    }
+
+    // ── close-day ──────────────────────────────────────────────────────────────
+
+    private Order activeOrder(Long id, Restaurant r, Employee creator) {
+        Order o = new Order();
+        o.setId(id);
+        o.setRestaurant(r);
+        o.setEmployee(creator);
+        o.setStatus(OrderStatus.PREPARING);
+        return o;
+    }
+
+    @Test
+    void closeDayAutomatically_usesLocalDayRangeConvertedToUtc_andRecordsNoEmployee() {
+        Restaurant r = restaurant(1L);
+        r.setTimezone("America/Tijuana");
+        Employee creator = employee(5L);
+        Order order = activeOrder(10L, r, creator);
+        when(restaurantRepo.findById(1L)).thenReturn(Optional.of(r));
+        when(orderRepo.findActiveOrdersForDay(eq(1L), anyList(), any(), any())).thenReturn(List.of(order));
+
+        var result = service.closeDayAutomatically(1L);
+
+        assertThat(result.closedCount()).isEqualTo(1);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.DELIVERED);
+
+        // Rango: desde la medianoche local de ayer hasta la medianoche local de mañana, en UTC
+        ZoneId zone = ZoneId.of("America/Tijuana");
+        LocalDate today = LocalDate.now(zone);
+        LocalDateTime expectedStart = today.minusDays(1).atStartOfDay(zone)
+                .withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
+        LocalDateTime expectedEnd = today.plusDays(1).atStartOfDay(zone)
+                .withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
+        verify(orderRepo).findActiveOrdersForDay(eq(1L), anyList(), eq(expectedStart), eq(expectedEnd));
+        // Mexicali va detrás de UTC: la medianoche local cae a las 07:00 u 08:00 UTC, nunca a las 00:00
+        assertThat(expectedStart.getHour()).isIn(7, 8);
+
+        // El historial del cierre automático queda sin empleado (= sistema)
+        ArgumentCaptor<OrderStatusHistory> captor = ArgumentCaptor.forClass(OrderStatusHistory.class);
+        verify(historyRepo).save(captor.capture());
+        assertThat(captor.getValue().getEmployee()).isNull();
+        assertThat(captor.getValue().getToStatus()).isEqualTo(OrderStatus.DELIVERED);
+        verify(employeeRepo, never()).findByEmail(any());
+    }
+
+    @Test
+    void closeDay_manual_recordsAuthenticatedEmployeeInsteadOfOrderCreator() {
+        mockSecurityContext("cajero@nortcali.com");
+        Employee cashier = employee(7L);
+        Employee creator = employee(5L);
+        Restaurant r = restaurant(1L);
+        r.setTimezone("America/Tijuana");
+        Order order = activeOrder(11L, r, creator);
+        when(employeeRepo.findByEmail("cajero@nortcali.com")).thenReturn(Optional.of(cashier));
+        when(restaurantRepo.findById(1L)).thenReturn(Optional.of(r));
+        when(orderRepo.findActiveOrdersForDay(eq(1L), anyList(), any(), any())).thenReturn(List.of(order));
+
+        service.closeDay(1L);
+
+        ArgumentCaptor<OrderStatusHistory> captor = ArgumentCaptor.forClass(OrderStatusHistory.class);
+        verify(historyRepo).save(captor.capture());
+        assertThat(captor.getValue().getEmployee()).isSameAs(cashier);
     }
 }

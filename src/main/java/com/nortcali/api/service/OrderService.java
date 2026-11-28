@@ -32,5 +32,9 @@ public interface OrderService {
 
     void delete(Long restaurantId, Long orderId);
 
+    /** Cierre manual desde el panel: el historial registra al empleado autenticado. */
     CloseDayResponse closeDay(Long restaurantId);
+
+    /** Cierre automático de fin de día (scheduler): el historial queda sin empleado (= sistema). */
+    CloseDayResponse closeDayAutomatically(Long restaurantId);
 }

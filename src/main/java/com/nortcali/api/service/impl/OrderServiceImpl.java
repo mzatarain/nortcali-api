@@ -26,6 +26,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -351,11 +352,27 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     public CloseDayResponse closeDay(Long restaurantId) {
+        // Cierre manual: queda registrado quién lo ejecutó (no el creador de cada orden)
+        return closeActiveOrders(restaurantId, resolveAuthenticatedEmployee());
+    }
+
+    @Override
+    public CloseDayResponse closeDayAutomatically(Long restaurantId) {
+        // Cierre automático: employee = null en el historial identifica al sistema
+        return closeActiveOrders(restaurantId, null);
+    }
+
+    private CloseDayResponse closeActiveOrders(Long restaurantId, Employee closedBy) {
         Restaurant restaurant = restaurantRepo.findById(restaurantId)
                 .orElseThrow(() -> new ResourceNotFoundException("Restaurant", restaurantId));
 
-        LocalDateTime start = LocalDate.now(ZoneId.of(restaurant.getTimezone())).atStartOfDay();
-        LocalDateTime end = start.plusDays(1);
+        // created_at se guarda en UTC, así que el rango del día local se convierte a UTC.
+        // Se incluye también el día anterior para no dejar huérfanas las órdenes creadas
+        // después del cierre automático (23:55–24:00) o que quedaron abiertas la noche previa.
+        ZoneId zone = ZoneId.of(restaurant.getTimezone());
+        LocalDate today = LocalDate.now(zone);
+        LocalDateTime start = toUtc(today.minusDays(1), zone);
+        LocalDateTime end = toUtc(today.plusDays(1), zone);
 
         List<OrderStatus> activeStatuses = List.of(
                 OrderStatus.CONFIRMED, OrderStatus.PREPARING, OrderStatus.READY);
@@ -366,7 +383,7 @@ public class OrderServiceImpl implements OrderService {
             OrderStatus previousStatus = order.getStatus();
             order.setStatus(OrderStatus.DELIVERED);
             orderRepo.save(order);
-            saveHistory(order, previousStatus, OrderStatus.DELIVERED, order.getEmployee());
+            saveHistory(order, previousStatus, OrderStatus.DELIVERED, closedBy);
 
             if (order.getTable() != null) {
                 diningTableService.release(order.getTable().getId());
@@ -439,6 +456,11 @@ public class OrderServiceImpl implements OrderService {
             result.add(item);
         }
         return result;
+    }
+
+    /** Medianoche local de {@code date} expresada como LocalDateTime en UTC (como se guarda created_at). */
+    private static LocalDateTime toUtc(LocalDate date, ZoneId zone) {
+        return date.atStartOfDay(zone).withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
     }
 
     private void saveHistory(Order order, OrderStatus from, OrderStatus to, Employee employee) {

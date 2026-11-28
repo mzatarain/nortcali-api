@@ -33,7 +33,7 @@ clientes, delivery, ventas, gastos e ingresos. Multi-restaurante desde su raíz
 
 **CORS:** Orígenes permitidos: `http://localhost:5173` (Vite frontend dev) y `http://your-frontend-domain.com`. Configurado en `CorsConfig.java`.
 
-**Scheduling:** `@EnableScheduling` activo en `NortcaliApiApplication`. `EndOfDayScheduler` (en `config/`) corre a las 23:55 todos los días — llama `orderService.closeDay()` por cada restaurante activo. Errores por restaurante se loggean y se continúa con el siguiente.
+**Scheduling:** `@EnableScheduling` activo en `NortcaliApiApplication`. `EndOfDayScheduler` (en `config/`) corre cada 5 minutos (la JVM está en UTC) y llama `orderService.closeDayAutomatically()` solo para los restaurantes cuya hora local (`restaurants.timezone`) está en la ventana 23:55–24:00. El cierre automático registra el historial con `employee_id = NULL` (sistema); el cierre manual (`closeDay`, endpoint `close-day`) registra al empleado autenticado. El rango cubre ayer + hoy en hora local, convertido a UTC antes de comparar con `created_at`. Errores por restaurante se loggean y se continúa con el siguiente.
 
 ---
 
