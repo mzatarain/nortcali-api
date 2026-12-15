@@ -375,6 +375,15 @@ public class BillingServiceImpl implements BillingService {
             log.warn("Evento de invoice sin objeto Invoice deserializable");
             return;
         }
+        // Al crear una suscripción con trial, Stripe emite una factura de $0 y la marca pagada.
+        // No es un cobro real: si se procesara, el tenant pasaría de TRIAL a ACTIVE y recibiría
+        // un correo de "Pago recibido" por $0. El status inicial lo fija checkout.session.completed
+        // (TRIAL si la suscripción está en trialing, ACTIVE si no hay trial).
+        if (status == TenantStatus.ACTIVE && isZeroAmountSubscriptionCreateInvoice(invoice)) {
+            log.info("Factura de $0 de inicio de suscripción ignorada (customer={}, billing_reason={})",
+                    invoice.getCustomer(), invoice.getBillingReason());
+            return;
+        }
         tenantRepo.findByStripeCustomerId(invoice.getCustomer()).ifPresentOrElse(
                 tenant -> {
                     if (skipIfBillingExempt(tenant, "invoice → " + status)) {
@@ -386,6 +395,12 @@ public class BillingServiceImpl implements BillingService {
                     sendInvoiceEmail(tenant, invoice, status);
                 },
                 () -> log.warn("Webhook de Stripe: ningún tenant con stripe_customer_id={}", invoice.getCustomer()));
+    }
+
+    private static boolean isZeroAmountSubscriptionCreateInvoice(Invoice invoice) {
+        Long amountPaid = invoice.getAmountPaid();
+        return "subscription_create".equals(invoice.getBillingReason())
+                && (amountPaid == null || amountPaid == 0L);
     }
 
     /** `invoice.customer_email` es una copia del email del Customer al momento de facturar —
