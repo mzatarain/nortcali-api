@@ -70,10 +70,16 @@ public class SecurityConfig {
                 .requestMatchers("/api/v1/employee-roles/**").hasRole("ADMIN")
                 .requestMatchers("/api/v1/countries/**", "/api/v1/states/**", "/api/v1/cities/**").hasRole("ADMIN")
 
+                // Leer UN restaurante (nombre, teléfono, CLABE para cobrar por transferencia)
+                // lo necesita cualquier empleado al crear una orden — sin esto el cajero
+                // recibía 403 y no veía la CLABE. RestaurantAccessInterceptor ya garantiza que
+                // solo lea restaurantes a los que pertenece. Debe ir antes del matcher de abajo.
+                .requestMatchers(HttpMethod.GET, "/api/v1/restaurants/{restaurantId}").authenticated()
+
                 // ── ADMIN o MANAGER ───────────────────────────────────────────
                 // Solo el CRUD directo del restaurante; los sub-recursos (/orders,
                 // /menu, /cash-sessions, etc.) caen en anyRequest().authenticated()
-                .requestMatchers("/api/v1/restaurants", "/api/v1/restaurants/{id}").hasAnyRole("ADMIN", "MANAGER", "TENANT_ADMIN")
+                .requestMatchers("/api/v1/restaurants","/api/v1/restaurants/{id}").hasAnyRole("ADMIN", "MANAGER", "TENANT_ADMIN")
                 .requestMatchers("/api/v1/units/**").hasAnyRole("ADMIN", "MANAGER", "TENANT_ADMIN")
                 .requestMatchers("/api/v1/sales-sources/**").hasAnyRole("ADMIN", "MANAGER", "TENANT_ADMIN")
 

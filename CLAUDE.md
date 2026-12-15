@@ -124,7 +124,7 @@ com.nortcali.api
   |---|---|
   | `permitAll` | `/auth/login`, `/auth/logout`, Swagger, `GET /actuator/health` |
   | `ADMIN` | `/employee-roles/**`, `/countries/**`, `/states/**`, `/cities/**` |
-  | `ADMIN` o `MANAGER` | `/restaurants` y `/restaurants/{id}` (CRUD del restaurante), `/units/**`, `/sales-sources/**` |
+  | `ADMIN` o `MANAGER` | `/restaurants` y `/restaurants/{id}` (CRUD del restaurante), `/units/**`, `/sales-sources/**` — excepto `GET /restaurants/{id}`, abierto a cualquier autenticado (el cajero necesita la CLABE al cobrar; el interceptor limita a sus restaurantes) |
   | Cualquier autenticado | Todo lo demás (órdenes, menú, inventario, caja, etc.) |
 
   `@EnableMethodSecurity` activo — se pueden añadir `@PreAuthorize` en controllers/services.

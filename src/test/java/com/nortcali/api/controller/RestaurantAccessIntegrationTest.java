@@ -8,6 +8,7 @@ import com.nortcali.api.entity.Session;
 import com.nortcali.api.entity.Tenant;
 import com.nortcali.api.repository.EmployeeRepository;
 import com.nortcali.api.repository.SessionRepository;
+import com.nortcali.api.service.RestaurantService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,6 +32,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -55,6 +57,8 @@ class RestaurantAccessIntegrationTest {
 
     @MockitoBean EmployeeRepository employeeRepo;
     @MockitoBean SessionRepository sessionRepo;
+    // Solo se prueba autorización: el service devuelve null → 200 vacío
+    @MockitoBean RestaurantService restaurantService;
 
     // USERNAME: campo interno, ya no usado para login (Fase 2). EMAIL es el identificador.
     private static final String USERNAME = "cajero1";
@@ -115,6 +119,40 @@ class RestaurantAccessIntegrationTest {
         mockMvc.perform(get("/api/v1/restaurants/" + OWN_RESTAURANT_ID + "/employees")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());
+    }
+
+    // La CLABE vive en el restaurante: el cajero debe poder leer SU restaurante para
+    // mostrarla al cobrar por transferencia, pero no uno ajeno ni editarlo.
+    @Test
+    void cajero_leeSuRestaurante() throws Exception {
+        String token = login();
+
+        mockMvc.perform(get("/api/v1/restaurants/" + OWN_RESTAURANT_ID)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void cajero_noLeeRestauranteAjeno() throws Exception {
+        String token = login();
+
+        mockMvc.perform(get("/api/v1/restaurants/" + OTHER_RESTAURANT_ID)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void cajero_noEditaNiListaRestaurantes() throws Exception {
+        String token = login();
+
+        mockMvc.perform(put("/api/v1/restaurants/" + OWN_RESTAURANT_ID)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/restaurants")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
     }
 
     @Test
