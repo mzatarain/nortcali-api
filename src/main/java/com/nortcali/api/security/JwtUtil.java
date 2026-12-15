@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
 import java.util.Date;
+import java.util.UUID;
 
 @Component
 public class JwtUtil {
@@ -30,6 +31,10 @@ public class JwtUtil {
         return Jwts.builder()
                 .subject(username)
                 .claim("tenantId", tenantId)
+                // jti único: sin él, dos tokens del mismo usuario emitidos en el mismo segundo
+                // (login + refresh, o dos pestañas renovando a la vez) eran idénticos y su hash
+                // chocaba con el índice único de sessions.token → 500.
+                .id(UUID.randomUUID().toString())
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + expiration))
                 .signWith(key)
@@ -60,6 +65,10 @@ public class JwtUtil {
         return Jwts.builder()
                 .subject(email)
                 .claim("type", "superadmin")
+                // jti único: sin él, dos tokens del mismo usuario emitidos en el mismo segundo
+                // (login + refresh, o dos pestañas renovando a la vez) eran idénticos y su hash
+                // chocaba con el índice único de sessions.token → 500.
+                .id(UUID.randomUUID().toString())
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + expiration))
                 .signWith(key)
@@ -81,6 +90,10 @@ public class JwtUtil {
                 .subject(employeeEmail)
                 .claim("tenantId", tenantId)
                 .claim("impersonatedBy", impersonatedBySuperadminEmail)
+                // jti único: sin él, dos tokens del mismo usuario emitidos en el mismo segundo
+                // (login + refresh, o dos pestañas renovando a la vez) eran idénticos y su hash
+                // chocaba con el índice único de sessions.token → 500.
+                .id(UUID.randomUUID().toString())
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + expiration))
                 .signWith(key)
