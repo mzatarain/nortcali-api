@@ -379,12 +379,12 @@ public class BillingServiceImpl implements BillingService {
             log.warn("Evento de invoice sin objeto Invoice deserializable");
             return;
         }
-        // Al crear una suscripción con trial, Stripe emite una factura de $0 y la marca pagada.
-        // No es un cobro real: si se procesara, el tenant pasaría de TRIAL a ACTIVE y recibiría
-        // un correo de "Pago recibido" por $0. El status inicial lo fija checkout.session.completed
-        // (TRIAL si la suscripción está en trialing, ACTIVE si no hay trial).
-        if (status == TenantStatus.ACTIVE && isZeroAmountSubscriptionCreateInvoice(invoice)) {
-            log.info("Factura de $0 de inicio de suscripción ignorada (customer={}, billing_reason={})",
+        // Una factura pagada de $0 no es un cobro: Stripe las emite al crear una suscripción con
+        // trial y al cambiar de plan durante el trial. Si se procesara, el tenant pasaría de TRIAL
+        // a ACTIVE y recibiría un correo de "Pago recibido" por $0. El paso TRIAL → ACTIVE lo
+        // hacen el cobro real al terminar el trial o customer.subscription.updated.
+        if (status == TenantStatus.ACTIVE && isZeroAmountInvoice(invoice)) {
+            log.info("Factura pagada de $0 ignorada (customer={}, billing_reason={})",
                     invoice.getCustomer(), invoice.getBillingReason());
             return;
         }
@@ -401,10 +401,9 @@ public class BillingServiceImpl implements BillingService {
                 () -> log.warn("Webhook de Stripe: ningún tenant con stripe_customer_id={}", invoice.getCustomer()));
     }
 
-    private static boolean isZeroAmountSubscriptionCreateInvoice(Invoice invoice) {
+    private static boolean isZeroAmountInvoice(Invoice invoice) {
         Long amountPaid = invoice.getAmountPaid();
-        return "subscription_create".equals(invoice.getBillingReason())
-                && (amountPaid == null || amountPaid == 0L);
+        return amountPaid == null || amountPaid == 0L;
     }
 
     /** `invoice.customer_email` es una copia del email del Customer al momento de facturar —
@@ -469,12 +468,27 @@ public class BillingServiceImpl implements BillingService {
             if (!subscription.getId().equals(tenant.getStripeSubscriptionId())) {
                 return;
             }
+            boolean changed = false;
             boolean cancelAtPeriodEnd = Boolean.TRUE.equals(subscription.getCancelAtPeriodEnd());
             if (tenant.isCancelAtPeriodEnd() != cancelAtPeriodEnd) {
                 tenant.setCancelAtPeriodEnd(cancelAtPeriodEnd);
-                tenantRepo.save(tenant);
+                changed = true;
                 log.info("Tenant {} → cancelAtPeriodEnd={} (subscription={})",
                         tenant.getId(), cancelAtPeriodEnd, subscription.getId());
+            }
+            // Fin del trial sin cobro (p. ej. cupón del 100%): no llega una factura pagada con monto
+            // que lo active, así que se toma de la suscripción. Solo TRIAL → ACTIVE: un PAST_DUE no
+            // se toca aquí porque los eventos pueden llegar desordenados (un "active" viejo después
+            // de invoice.payment_failed lo reactivaría por error).
+            if (tenant.getStatus() == TenantStatus.TRIAL && "active".equals(subscription.getStatus())) {
+                tenant.setStatus(TenantStatus.ACTIVE);
+                tenant.setTrialEndsAt(null);
+                changed = true;
+                log.info("Tenant {} → status ACTIVE: la suscripción {} terminó el trial",
+                        tenant.getId(), subscription.getId());
+            }
+            if (changed) {
+                tenantRepo.save(tenant);
             }
         });
     }

@@ -20,6 +20,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -58,11 +59,60 @@ class BillingServiceImplWebhookTest {
 
     @Test
     void paymentSucceeded_facturaCeroDeInicioDeTrial_noActivaNiEnviaCorreo() throws Exception {
+        // El tenant sí existe: la prueba falla si el código llega a procesar la factura.
+        lenient().when(tenantRepo.findByStripeCustomerId(CUSTOMER)).thenReturn(Optional.of(tenant));
         sendInvoiceEvent("subscription_create", 0);
 
         assertThat(tenant.getStatus()).isEqualTo(TenantStatus.TRIAL);
         verify(tenantRepo, never()).save(any());
         verify(emailService, never()).sendPaymentSucceeded(anyString(), anyString(), anyString(), any(), any());
+    }
+
+    @Test
+    void paymentSucceeded_facturaCeroPorCambioDePlanEnTrial_noActivaNiEnviaCorreo() throws Exception {
+        // El tenant sí existe: la prueba falla si el código llega a procesar la factura.
+        lenient().when(tenantRepo.findByStripeCustomerId(CUSTOMER)).thenReturn(Optional.of(tenant));
+        sendInvoiceEvent("subscription_update", 0);
+
+        assertThat(tenant.getStatus()).isEqualTo(TenantStatus.TRIAL);
+        verify(tenantRepo, never()).save(any());
+        verify(emailService, never()).sendPaymentSucceeded(anyString(), anyString(), anyString(), any(), any());
+    }
+
+    @Test
+    void subscriptionUpdated_trialTerminaYSuscripcionActiva_pasaAActive() throws Exception {
+        tenant.setStripeSubscriptionId("sub_TEST");
+        when(tenantRepo.findByStripeCustomerId(CUSTOMER)).thenReturn(Optional.of(tenant));
+
+        sendSubscriptionUpdatedEvent("active", false);
+
+        assertThat(tenant.getStatus()).isEqualTo(TenantStatus.ACTIVE);
+        assertThat(tenant.getTrialEndsAt()).isNull();
+        verify(tenantRepo).save(tenant);
+    }
+
+    @Test
+    void subscriptionUpdated_sigueEnTrialConCancelacion_soloMarcaCancelAtPeriodEnd() throws Exception {
+        tenant.setStripeSubscriptionId("sub_TEST");
+        when(tenantRepo.findByStripeCustomerId(CUSTOMER)).thenReturn(Optional.of(tenant));
+
+        sendSubscriptionUpdatedEvent("trialing", true);
+
+        assertThat(tenant.getStatus()).isEqualTo(TenantStatus.TRIAL);
+        assertThat(tenant.isCancelAtPeriodEnd()).isTrue();
+        verify(tenantRepo).save(tenant);
+    }
+
+    @Test
+    void subscriptionUpdated_activeViejoConTenantPastDue_noLoReactiva() throws Exception {
+        tenant.setStripeSubscriptionId("sub_TEST");
+        tenant.setStatus(TenantStatus.PAST_DUE);
+        when(tenantRepo.findByStripeCustomerId(CUSTOMER)).thenReturn(Optional.of(tenant));
+
+        sendSubscriptionUpdatedEvent("active", false);
+
+        assertThat(tenant.getStatus()).isEqualTo(TenantStatus.PAST_DUE);
+        verify(tenantRepo, never()).save(any());
     }
 
     @Test
@@ -87,13 +137,25 @@ class BillingServiceImplWebhookTest {
     }
 
     private void sendInvoiceEvent(String billingReason, long amountPaid) throws Exception {
-        String payload = """
+        sendSigned("""
                 {"id":"evt_test","object":"event","api_version":"2025-03-31.basil",
                  "type":"invoice.payment_succeeded","created":1797320220,"livemode":false,
                  "data":{"object":{"id":"in_test","object":"invoice","customer":"%s",
                    "customer_email":"admin@example.com","billing_reason":"%s",
                    "amount_paid":%d,"hosted_invoice_url":"https://invoice.stripe.com/i/test"}}}
-                """.formatted(CUSTOMER, billingReason, amountPaid);
+                """.formatted(CUSTOMER, billingReason, amountPaid));
+    }
+
+    private void sendSubscriptionUpdatedEvent(String status, boolean cancelAtPeriodEnd) throws Exception {
+        sendSigned("""
+                {"id":"evt_test_sub","object":"event","api_version":"2025-03-31.basil",
+                 "type":"customer.subscription.updated","created":1797320220,"livemode":false,
+                 "data":{"object":{"id":"sub_TEST","object":"subscription","customer":"%s",
+                   "status":"%s","cancel_at_period_end":%s}}}
+                """.formatted(CUSTOMER, status, cancelAtPeriodEnd));
+    }
+
+    private void sendSigned(String payload) throws Exception {
         long timestamp = Webhook.Util.getTimeNow();
         String signature = Webhook.Util.computeHmacSha256(SECRET, timestamp + "." + payload);
         service.handleWebhookEvent(payload, "t=" + timestamp + ",v1=" + signature);
