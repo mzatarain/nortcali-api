@@ -88,8 +88,12 @@ public class BillingServiceImpl implements BillingService {
         // Cambio de plan sobre una suscripción ya existente: se modifica in-place en vez de
         // crear una Checkout Session nueva — de lo contrario cada cambio de plan apila una
         // suscripción adicional (y un cobro adicional) sobre el mismo customer en Stripe.
+        // Incluye TRIAL con suscripción: un tenant en prueba que cambia de plan debe seguir en
+        // la misma suscripción (con su trial_end), no abrir un checkout nuevo sin trial.
         if (tenant.getStripeSubscriptionId() != null
-                && (tenant.getStatus() == TenantStatus.ACTIVE || tenant.getStatus() == TenantStatus.PAST_DUE)) {
+                && (tenant.getStatus() == TenantStatus.ACTIVE
+                    || tenant.getStatus() == TenantStatus.PAST_DUE
+                    || tenant.getStatus() == TenantStatus.TRIAL)) {
             changeSubscriptionPlan(tenant, priceId, request.getPlan());
             return new CheckoutSessionResponse(null, true);
         }
