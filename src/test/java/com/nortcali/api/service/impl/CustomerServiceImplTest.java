@@ -147,7 +147,7 @@ class CustomerServiceImplTest {
         when(customerRepo.existsByRestaurantIdAndPhoneAndIdNot(RESTAURANT_ID, "6869460016", 5L)).thenReturn(false);
         when(customerRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        service.update(5L, request("Raul Farias", "686 946 0016"));
+        service.update(RESTAURANT_ID, 5L, request("Raul Farias", "686 946 0016"));
 
         assertThat(existing.getPhone()).isEqualTo("6869460016");
     }
@@ -158,8 +158,17 @@ class CustomerServiceImplTest {
         when(customerRepo.findById(5L)).thenReturn(Optional.of(existing));
         when(customerRepo.existsByRestaurantIdAndPhoneAndIdNot(RESTAURANT_ID, "6862279910", 5L)).thenReturn(true);
 
-        assertThatThrownBy(() -> service.update(5L, request("Raul", "6862279910")))
+        assertThatThrownBy(() -> service.update(RESTAURANT_ID, 5L, request("Raul", "6862279910")))
                 .isInstanceOf(DuplicateResourceException.class);
         verify(customerRepo, never()).save(any());
+    }
+
+    @Test
+    void getById_customerOfAnotherRestaurant_throwsNotFound() {
+        Customer foreign = customer(5L, "Raul", "6869460015", true);
+        when(customerRepo.findById(5L)).thenReturn(Optional.of(foreign));
+
+        assertThatThrownBy(() -> service.getById(2L, 5L))
+                .isInstanceOf(com.nortcali.api.exception.ResourceNotFoundException.class);
     }
 }

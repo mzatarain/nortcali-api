@@ -30,7 +30,7 @@ public class CustomerController {
     @GetMapping("/{id}")
     public ResponseEntity<CustomerResponse> getById(@PathVariable Long restaurantId,
                                                     @PathVariable Long id) {
-        return ResponseEntity.ok(customerService.getById(id));
+        return ResponseEntity.ok(customerService.getById(restaurantId, id));
     }
 
     @PostMapping
@@ -44,13 +44,13 @@ public class CustomerController {
     public ResponseEntity<CustomerResponse> update(@PathVariable Long restaurantId,
                                                    @PathVariable Long id,
                                                    @Valid @RequestBody CustomerRequest request) {
-        return ResponseEntity.ok(customerService.update(id, request));
+        return ResponseEntity.ok(customerService.update(restaurantId, id, request));
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deactivate(@PathVariable Long restaurantId,
                                            @PathVariable Long id) {
-        customerService.deactivate(id);
+        customerService.deactivate(restaurantId, id);
         return ResponseEntity.noContent().build();
     }
 }

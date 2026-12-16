@@ -45,7 +45,7 @@ public class InventoryController {
     @GetMapping("/restaurants/{restaurantId}/supplies/{id}")
     public ResponseEntity<SupplyResponse> getSupplyById(@PathVariable Long restaurantId,
                                                         @PathVariable Long id) {
-        return ResponseEntity.ok(supplyService.getById(id));
+        return ResponseEntity.ok(supplyService.getById(restaurantId, id));
     }
 
     @PostMapping("/restaurants/{restaurantId}/supplies")
@@ -59,13 +59,13 @@ public class InventoryController {
     public ResponseEntity<SupplyResponse> updateSupply(@PathVariable Long restaurantId,
                                                        @PathVariable Long id,
                                                        @Valid @RequestBody SupplyRequest request) {
-        return ResponseEntity.ok(supplyService.update(id, request));
+        return ResponseEntity.ok(supplyService.update(restaurantId, id, request));
     }
 
     @DeleteMapping("/restaurants/{restaurantId}/supplies/{id}")
     public ResponseEntity<Void> deactivateSupply(@PathVariable Long restaurantId,
                                                  @PathVariable Long id) {
-        supplyService.deactivate(id);
+        supplyService.deactivate(restaurantId, id);
         return ResponseEntity.noContent().build();
     }
 

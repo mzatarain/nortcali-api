@@ -12,13 +12,13 @@ public interface DiningTableService {
 
     List<DiningTableResponse> getAvailable(Long restaurantId);
 
-    DiningTableResponse getById(Long id);
+    DiningTableResponse getById(Long restaurantId, Long id);
 
     DiningTableResponse create(Long restaurantId, DiningTableRequest request);
 
-    DiningTableResponse update(Long id, DiningTableRequest request);
+    DiningTableResponse update(Long restaurantId, Long id, DiningTableRequest request);
 
-    void deactivate(Long id);
+    void deactivate(Long restaurantId, Long id);
 
     DiningTable occupy(Long tableId, Long restaurantId);
 

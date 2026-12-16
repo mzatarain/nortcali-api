@@ -9,11 +9,11 @@ public interface CustomerService {
 
     List<CustomerResponse> getByRestaurant(Long restaurantId);
 
-    CustomerResponse getById(Long id);
+    CustomerResponse getById(Long restaurantId, Long id);
 
     CustomerResponse create(Long restaurantId, CustomerRequest request);
 
-    CustomerResponse update(Long id, CustomerRequest request);
+    CustomerResponse update(Long restaurantId, Long id, CustomerRequest request);
 
-    void deactivate(Long id);
+    void deactivate(Long restaurantId, Long id);
 }

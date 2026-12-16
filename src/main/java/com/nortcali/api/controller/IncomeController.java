@@ -44,12 +44,12 @@ public class IncomeController {
     public ResponseEntity<IncomeCategoryResponse> updateCategory(@PathVariable Long restaurantId,
                                                                   @PathVariable Long id,
                                                                   @Valid @RequestBody IncomeCategoryRequest request) {
-        return ResponseEntity.ok(incomeService.updateCategory(id, request));
+        return ResponseEntity.ok(incomeService.updateCategory(restaurantId, id, request));
     }
 
     @DeleteMapping("/income-categories/{id}")
     public ResponseEntity<Void> deactivateCategory(@PathVariable Long restaurantId, @PathVariable Long id) {
-        incomeService.deactivateCategory(id);
+        incomeService.deactivateCategory(restaurantId, id);
         return ResponseEntity.noContent().build();
     }
 
@@ -63,7 +63,7 @@ public class IncomeController {
 
     @GetMapping("/incomes/{id}")
     public ResponseEntity<IncomeResponse> getById(@PathVariable Long restaurantId, @PathVariable Long id) {
-        return ResponseEntity.ok(incomeService.getById(id));
+        return ResponseEntity.ok(incomeService.getById(restaurantId, id));
     }
 
     @PostMapping("/incomes")
@@ -76,12 +76,12 @@ public class IncomeController {
     public ResponseEntity<IncomeResponse> update(@PathVariable Long restaurantId,
                                                  @PathVariable Long id,
                                                  @Valid @RequestBody IncomeRequest request) {
-        return ResponseEntity.ok(incomeService.update(id, request));
+        return ResponseEntity.ok(incomeService.update(restaurantId, id, request));
     }
 
     @DeleteMapping("/incomes/{id}")
     public ResponseEntity<Void> deactivate(@PathVariable Long restaurantId, @PathVariable Long id) {
-        incomeService.deactivate(id);
+        incomeService.deactivate(restaurantId, id);
         return ResponseEntity.noContent().build();
     }
 }

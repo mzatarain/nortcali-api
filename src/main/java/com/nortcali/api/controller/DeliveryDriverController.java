@@ -36,7 +36,7 @@ public class DeliveryDriverController {
     @GetMapping("/{id}")
     public ResponseEntity<DeliveryDriverResponse> getById(@PathVariable Long restaurantId,
                                                           @PathVariable Long id) {
-        return ResponseEntity.ok(driverService.getById(id));
+        return ResponseEntity.ok(driverService.getById(restaurantId, id));
     }
 
     @PostMapping
@@ -50,13 +50,13 @@ public class DeliveryDriverController {
     public ResponseEntity<DeliveryDriverResponse> update(@PathVariable Long restaurantId,
                                                          @PathVariable Long id,
                                                          @Valid @RequestBody DeliveryDriverRequest request) {
-        return ResponseEntity.ok(driverService.update(id, request));
+        return ResponseEntity.ok(driverService.update(restaurantId, id, request));
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deactivate(@PathVariable Long restaurantId,
                                            @PathVariable Long id) {
-        driverService.deactivate(id);
+        driverService.deactivate(restaurantId, id);
         return ResponseEntity.noContent().build();
     }
 }

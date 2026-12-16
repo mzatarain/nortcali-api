@@ -49,12 +49,12 @@ public class ExpenseController {
     public ResponseEntity<ExpenseCategoryResponse> updateCategory(@PathVariable Long restaurantId,
                                                                    @PathVariable Long id,
                                                                    @Valid @RequestBody ExpenseCategoryRequest request) {
-        return ResponseEntity.ok(expenseService.updateCategory(id, request));
+        return ResponseEntity.ok(expenseService.updateCategory(restaurantId, id, request));
     }
 
     @DeleteMapping("/expense-categories/{id}")
     public ResponseEntity<Void> deleteCategory(@PathVariable Long restaurantId, @PathVariable Long id) {
-        expenseService.deleteCategory(id);
+        expenseService.deleteCategory(restaurantId, id);
         return ResponseEntity.noContent().build();
     }
 
@@ -70,7 +70,7 @@ public class ExpenseController {
 
     @GetMapping("/expenses/{id}")
     public ResponseEntity<ExpenseResponse> getById(@PathVariable Long restaurantId, @PathVariable Long id) {
-        return ResponseEntity.ok(expenseService.getById(id));
+        return ResponseEntity.ok(expenseService.getById(restaurantId, id));
     }
 
     @PostMapping("/expenses")
@@ -83,7 +83,7 @@ public class ExpenseController {
     public ResponseEntity<ExpenseResponse> update(@PathVariable Long restaurantId,
                                                   @PathVariable Long id,
                                                   @Valid @RequestBody ExpenseRequest request) {
-        return ResponseEntity.ok(expenseService.update(id, request));
+        return ResponseEntity.ok(expenseService.update(restaurantId, id, request));
     }
 
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'TENANT_ADMIN')")
@@ -96,7 +96,7 @@ public class ExpenseController {
 
     @DeleteMapping("/expenses/{id}")
     public ResponseEntity<Void> deactivate(@PathVariable Long restaurantId, @PathVariable Long id) {
-        expenseService.deactivate(id);
+        expenseService.deactivate(restaurantId, id);
         return ResponseEntity.noContent().build();
     }
 }

@@ -57,17 +57,15 @@ public class IncomeServiceImpl implements IncomeService {
     }
 
     @Override
-    public IncomeCategoryResponse updateCategory(Long id, IncomeCategoryRequest request) {
-        IncomeCategory entity = categoryRepo.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("IncomeCategory", id));
+    public IncomeCategoryResponse updateCategory(Long restaurantId, Long id, IncomeCategoryRequest request) {
+        IncomeCategory entity = findOwnedCategory(restaurantId, id);
         mapper.updateCategory(request, entity);
         return mapper.toCategoryResponse(categoryRepo.save(entity));
     }
 
     @Override
-    public void deactivateCategory(Long id) {
-        IncomeCategory entity = categoryRepo.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("IncomeCategory", id));
+    public void deactivateCategory(Long restaurantId, Long id) {
+        IncomeCategory entity = findOwnedCategory(restaurantId, id);
         entity.setActive(false);
         categoryRepo.save(entity);
     }
@@ -79,8 +77,8 @@ public class IncomeServiceImpl implements IncomeService {
     }
 
     @Override @Transactional(readOnly = true)
-    public IncomeResponse getById(Long id) {
-        return mapper.toResponse(findOrThrow(id));
+    public IncomeResponse getById(Long restaurantId, Long id) {
+        return mapper.toResponse(findOwned(restaurantId, id));
     }
 
     @Override
@@ -103,8 +101,8 @@ public class IncomeServiceImpl implements IncomeService {
     }
 
     @Override
-    public IncomeResponse update(Long id, IncomeRequest request) {
-        Income entity = findOrThrow(id);
+    public IncomeResponse update(Long restaurantId, Long id, IncomeRequest request) {
+        Income entity = findOwned(restaurantId, id);
         var category = categoryRepo.findById(request.getCategoryId())
                 .orElseThrow(() -> new ResourceNotFoundException("IncomeCategory", request.getCategoryId()));
         var employee = employeeRepo.findById(request.getEmployeeId())
@@ -119,13 +117,31 @@ public class IncomeServiceImpl implements IncomeService {
     }
 
     @Override
-    public void deactivate(Long id) {
-        Income entity = findOrThrow(id);
+    public void deactivate(Long restaurantId, Long id) {
+        Income entity = findOwned(restaurantId, id);
         entity.setActive(false);
         incomeRepo.save(entity);
     }
 
     private Income findOrThrow(Long id) {
         return incomeRepo.findById(id).orElseThrow(() -> new ResourceNotFoundException("Income", id));
+    }
+
+    /** Busca el registro solo dentro del restaurante de la ruta — 404 si es de otro restaurante (no revela que existe). */
+    private Income findOwned(Long restaurantId, Long id) {
+        Income entity = findOrThrow(id);
+        if (!entity.getRestaurant().getId().equals(restaurantId)) {
+            throw new ResourceNotFoundException("Income", id);
+        }
+        return entity;
+    }
+
+    private IncomeCategory findOwnedCategory(Long restaurantId, Long id) {
+        IncomeCategory entity = categoryRepo.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("IncomeCategory", id));
+        if (!entity.getRestaurant().getId().equals(restaurantId)) {
+            throw new ResourceNotFoundException("IncomeCategory", id);
+        }
+        return entity;
     }
 }

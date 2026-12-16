@@ -9,13 +9,13 @@ public interface SupplyService {
 
     List<SupplyResponse> getByRestaurant(Long restaurantId);
 
-    SupplyResponse getById(Long id);
+    SupplyResponse getById(Long restaurantId, Long id);
 
     List<SupplyResponse> getLowStock(Long restaurantId);
 
     SupplyResponse create(Long restaurantId, SupplyRequest request);
 
-    SupplyResponse update(Long id, SupplyRequest request);
+    SupplyResponse update(Long restaurantId, Long id, SupplyRequest request);
 
-    void deactivate(Long id);
+    void deactivate(Long restaurantId, Long id);
 }

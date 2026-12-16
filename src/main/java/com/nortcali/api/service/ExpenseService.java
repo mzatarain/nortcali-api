@@ -15,13 +15,13 @@ public interface ExpenseService {
 
     List<ExpenseCategoryResponse> getCategoriesByRestaurant(Long restaurantId);
     ExpenseCategoryResponse createCategory(Long restaurantId, ExpenseCategoryRequest request);
-    ExpenseCategoryResponse updateCategory(Long id, ExpenseCategoryRequest request);
-    void deleteCategory(Long id);
+    ExpenseCategoryResponse updateCategory(Long restaurantId, Long id, ExpenseCategoryRequest request);
+    void deleteCategory(Long restaurantId, Long id);
 
     Page<ExpenseResponse> getByRestaurant(Long restaurantId, LocalDate startDate, LocalDate endDate, Pageable pageable);
-    ExpenseResponse getById(Long id);
+    ExpenseResponse getById(Long restaurantId, Long id);
     ExpenseResponse create(Long restaurantId, ExpenseRequest request);
-    ExpenseResponse update(Long id, ExpenseRequest request);
+    ExpenseResponse update(Long restaurantId, Long id, ExpenseRequest request);
     ExpenseResponse updatePaidStatus(Long restaurantId, Long expenseId, ExpensePaidRequest request);
-    void deactivate(Long id);
+    void deactivate(Long restaurantId, Long id);
 }

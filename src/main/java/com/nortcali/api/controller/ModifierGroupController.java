@@ -38,20 +38,20 @@ public class ModifierGroupController {
     public ResponseEntity<ModifierGroupResponse> update(@PathVariable Long restaurantId,
                                                         @PathVariable Long groupId,
                                                         @Valid @RequestBody ModifierGroupRequest request) {
-        return ResponseEntity.ok(modifierGroupService.update(groupId, request));
+        return ResponseEntity.ok(modifierGroupService.update(restaurantId, groupId, request));
     }
 
     @DeleteMapping("/{groupId}")
     public ResponseEntity<Void> delete(@PathVariable Long restaurantId,
                                        @PathVariable Long groupId) {
-        modifierGroupService.delete(groupId);
+        modifierGroupService.delete(restaurantId, groupId);
         return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/{groupId}/modifiers")
     public ResponseEntity<List<ModifierResponse>> getModifiers(@PathVariable Long restaurantId,
                                                                @PathVariable Long groupId) {
-        return ResponseEntity.ok(modifierGroupService.getModifiers(groupId));
+        return ResponseEntity.ok(modifierGroupService.getModifiers(restaurantId, groupId));
     }
 
     @PostMapping("/{groupId}/modifiers")
@@ -59,7 +59,7 @@ public class ModifierGroupController {
                                                         @PathVariable Long groupId,
                                                         @Valid @RequestBody ModifierRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(modifierGroupService.addModifier(groupId, request));
+                .body(modifierGroupService.addModifier(restaurantId, groupId, request));
     }
 
     @PutMapping("/{groupId}/modifiers/{modifierId}")
@@ -67,14 +67,14 @@ public class ModifierGroupController {
                                                            @PathVariable Long groupId,
                                                            @PathVariable Long modifierId,
                                                            @Valid @RequestBody ModifierRequest request) {
-        return ResponseEntity.ok(modifierGroupService.updateModifier(modifierId, request));
+        return ResponseEntity.ok(modifierGroupService.updateModifier(restaurantId, groupId, modifierId, request));
     }
 
     @DeleteMapping("/{groupId}/modifiers/{modifierId}")
     public ResponseEntity<Void> deleteModifier(@PathVariable Long restaurantId,
                                                @PathVariable Long groupId,
                                                @PathVariable Long modifierId) {
-        modifierGroupService.deleteModifier(modifierId);
+        modifierGroupService.deleteModifier(restaurantId, groupId, modifierId);
         return ResponseEntity.noContent().build();
     }
 }

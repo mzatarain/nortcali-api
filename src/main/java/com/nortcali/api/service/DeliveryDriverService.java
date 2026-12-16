@@ -9,11 +9,11 @@ public interface DeliveryDriverService {
 
     List<DeliveryDriverResponse> getByRestaurant(Long restaurantId);
 
-    DeliveryDriverResponse getById(Long id);
+    DeliveryDriverResponse getById(Long restaurantId, Long id);
 
     DeliveryDriverResponse create(Long restaurantId, DeliveryDriverRequest request);
 
-    DeliveryDriverResponse update(Long id, DeliveryDriverRequest request);
+    DeliveryDriverResponse update(Long restaurantId, Long id, DeliveryDriverRequest request);
 
-    void deactivate(Long id);
+    void deactivate(Long restaurantId, Long id);
 }

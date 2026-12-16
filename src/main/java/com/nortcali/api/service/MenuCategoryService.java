@@ -9,11 +9,11 @@ public interface MenuCategoryService {
 
     List<MenuCategoryResponse> getByRestaurant(Long restaurantId);
 
-    MenuCategoryResponse getById(Long id);
+    MenuCategoryResponse getById(Long restaurantId, Long id);
 
     MenuCategoryResponse create(Long restaurantId, MenuCategoryRequest request);
 
-    MenuCategoryResponse update(Long id, MenuCategoryRequest request);
+    MenuCategoryResponse update(Long restaurantId, Long id, MenuCategoryRequest request);
 
-    void deactivate(Long id);
+    void deactivate(Long restaurantId, Long id);
 }

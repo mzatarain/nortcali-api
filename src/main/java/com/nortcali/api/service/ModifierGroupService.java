@@ -11,11 +11,11 @@ public interface ModifierGroupService {
 
     List<ModifierGroupResponse> getByRestaurant(Long restaurantId);
     ModifierGroupResponse create(Long restaurantId, ModifierGroupRequest request);
-    ModifierGroupResponse update(Long groupId, ModifierGroupRequest request);
-    void delete(Long groupId);
+    ModifierGroupResponse update(Long restaurantId, Long groupId, ModifierGroupRequest request);
+    void delete(Long restaurantId, Long groupId);
 
-    List<ModifierResponse> getModifiers(Long groupId);
-    ModifierResponse addModifier(Long groupId, ModifierRequest request);
-    ModifierResponse updateModifier(Long modifierId, ModifierRequest request);
-    void deleteModifier(Long modifierId);
+    List<ModifierResponse> getModifiers(Long restaurantId, Long groupId);
+    ModifierResponse addModifier(Long restaurantId, Long groupId, ModifierRequest request);
+    ModifierResponse updateModifier(Long restaurantId, Long groupId, Long modifierId, ModifierRequest request);
+    void deleteModifier(Long restaurantId, Long groupId, Long modifierId);
 }

@@ -13,12 +13,12 @@ public interface IncomeService {
 
     List<IncomeCategoryResponse> getCategoriesByRestaurant(Long restaurantId);
     IncomeCategoryResponse createCategory(Long restaurantId, IncomeCategoryRequest request);
-    IncomeCategoryResponse updateCategory(Long id, IncomeCategoryRequest request);
-    void deactivateCategory(Long id);
+    IncomeCategoryResponse updateCategory(Long restaurantId, Long id, IncomeCategoryRequest request);
+    void deactivateCategory(Long restaurantId, Long id);
 
     Page<IncomeResponse> getByRestaurant(Long restaurantId, Pageable pageable);
-    IncomeResponse getById(Long id);
+    IncomeResponse getById(Long restaurantId, Long id);
     IncomeResponse create(Long restaurantId, IncomeRequest request);
-    IncomeResponse update(Long id, IncomeRequest request);
-    void deactivate(Long id);
+    IncomeResponse update(Long restaurantId, Long id, IncomeRequest request);
+    void deactivate(Long restaurantId, Long id);
 }

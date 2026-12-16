@@ -44,8 +44,8 @@ public class SupplyServiceImpl implements SupplyService {
 
     @Override
     @Transactional(readOnly = true)
-    public SupplyResponse getById(Long id) {
-        return mapper.toResponse(findOrThrow(id));
+    public SupplyResponse getById(Long restaurantId, Long id) {
+        return mapper.toResponse(findOwned(restaurantId, id));
     }
 
     @Override
@@ -69,8 +69,8 @@ public class SupplyServiceImpl implements SupplyService {
     }
 
     @Override
-    public SupplyResponse update(Long id, SupplyRequest request) {
-        Supply entity = findOrThrow(id);
+    public SupplyResponse update(Long restaurantId, Long id, SupplyRequest request) {
+        Supply entity = findOwned(restaurantId, id);
         var unit = findUnitOwnedByTenant(request.getUnitId(), entity.getRestaurant().getTenant().getId());
         mapper.updateEntity(request, entity);
         entity.setUnit(unit);
@@ -91,8 +91,8 @@ public class SupplyServiceImpl implements SupplyService {
     }
 
     @Override
-    public void deactivate(Long id) {
-        Supply entity = findOrThrow(id);
+    public void deactivate(Long restaurantId, Long id) {
+        Supply entity = findOwned(restaurantId, id);
         entity.setActive(false);
         supplyRepo.save(entity);
         log.info("Insumo {} desactivado", id);
@@ -101,5 +101,14 @@ public class SupplyServiceImpl implements SupplyService {
     private Supply findOrThrow(Long id) {
         return supplyRepo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Supply", id));
+    }
+
+    /** Busca el registro solo dentro del restaurante de la ruta — 404 si es de otro restaurante (no revela que existe). */
+    private Supply findOwned(Long restaurantId, Long id) {
+        Supply entity = findOrThrow(id);
+        if (!entity.getRestaurant().getId().equals(restaurantId)) {
+            throw new ResourceNotFoundException("Supply", id);
+        }
+        return entity;
     }
 }

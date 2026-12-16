@@ -49,8 +49,8 @@ public class DiningTableServiceImpl implements DiningTableService {
 
     @Override
     @Transactional(readOnly = true)
-    public DiningTableResponse getById(Long id) {
-        return mapper.toResponse(findOrThrow(id));
+    public DiningTableResponse getById(Long restaurantId, Long id) {
+        return mapper.toResponse(findOwned(restaurantId, id));
     }
 
     @Override
@@ -65,15 +65,15 @@ public class DiningTableServiceImpl implements DiningTableService {
     }
 
     @Override
-    public DiningTableResponse update(Long id, DiningTableRequest request) {
-        DiningTable entity = findOrThrow(id);
+    public DiningTableResponse update(Long restaurantId, Long id, DiningTableRequest request) {
+        DiningTable entity = findOwned(restaurantId, id);
         mapper.updateEntity(request, entity);
         return mapper.toResponse(tableRepo.save(entity));
     }
 
     @Override
-    public void deactivate(Long id) {
-        DiningTable entity = findOrThrow(id);
+    public void deactivate(Long restaurantId, Long id) {
+        DiningTable entity = findOwned(restaurantId, id);
         if (entity.getStatus() == TableStatus.OCCUPIED) {
             throw new BusinessRuleException("No se puede desactivar una mesa ocupada");
         }
@@ -105,5 +105,14 @@ public class DiningTableServiceImpl implements DiningTableService {
     private DiningTable findOrThrow(Long id) {
         return tableRepo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("DiningTable", id));
+    }
+
+    /** Busca el registro solo dentro del restaurante de la ruta — 404 si es de otro restaurante (no revela que existe). */
+    private DiningTable findOwned(Long restaurantId, Long id) {
+        DiningTable entity = findOrThrow(id);
+        if (!entity.getRestaurant().getId().equals(restaurantId)) {
+            throw new ResourceNotFoundException("DiningTable", id);
+        }
+        return entity;
     }
 }

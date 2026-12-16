@@ -40,8 +40,8 @@ public class DeliveryDriverServiceImpl implements DeliveryDriverService {
 
     @Override
     @Transactional(readOnly = true)
-    public DeliveryDriverResponse getById(Long id) {
-        return mapper.toResponse(findOrThrow(id));
+    public DeliveryDriverResponse getById(Long restaurantId, Long id) {
+        return mapper.toResponse(findOwned(restaurantId, id));
     }
 
     @Override
@@ -55,15 +55,15 @@ public class DeliveryDriverServiceImpl implements DeliveryDriverService {
     }
 
     @Override
-    public DeliveryDriverResponse update(Long id, DeliveryDriverRequest request) {
-        DeliveryDriver entity = findOrThrow(id);
+    public DeliveryDriverResponse update(Long restaurantId, Long id, DeliveryDriverRequest request) {
+        DeliveryDriver entity = findOwned(restaurantId, id);
         mapper.updateEntity(request, entity);
         return mapper.toResponse(driverRepo.save(entity));
     }
 
     @Override
-    public void deactivate(Long id) {
-        DeliveryDriver entity = findOrThrow(id);
+    public void deactivate(Long restaurantId, Long id) {
+        DeliveryDriver entity = findOwned(restaurantId, id);
         entity.setActive(false);
         driverRepo.save(entity);
         log.info("Repartidor {} desactivado", id);
@@ -72,5 +72,14 @@ public class DeliveryDriverServiceImpl implements DeliveryDriverService {
     private DeliveryDriver findOrThrow(Long id) {
         return driverRepo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("DeliveryDriver", id));
+    }
+
+    /** Busca el registro solo dentro del restaurante de la ruta — 404 si es de otro restaurante (no revela que existe). */
+    private DeliveryDriver findOwned(Long restaurantId, Long id) {
+        DeliveryDriver entity = findOrThrow(id);
+        if (!entity.getRestaurant().getId().equals(restaurantId)) {
+            throw new ResourceNotFoundException("DeliveryDriver", id);
+        }
+        return entity;
     }
 }

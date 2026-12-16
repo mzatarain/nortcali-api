@@ -58,17 +58,15 @@ public class ExpenseServiceImpl implements ExpenseService {
     }
 
     @Override
-    public ExpenseCategoryResponse updateCategory(Long id, ExpenseCategoryRequest request) {
-        ExpenseCategory entity = categoryRepo.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("ExpenseCategory", id));
+    public ExpenseCategoryResponse updateCategory(Long restaurantId, Long id, ExpenseCategoryRequest request) {
+        ExpenseCategory entity = findOwnedCategory(restaurantId, id);
         mapper.updateCategory(request, entity);
         return mapper.toCategoryResponse(categoryRepo.save(entity));
     }
 
     @Override
-    public void deleteCategory(Long id) {
-        ExpenseCategory entity = categoryRepo.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("ExpenseCategory", id));
+    public void deleteCategory(Long restaurantId, Long id) {
+        ExpenseCategory entity = findOwnedCategory(restaurantId, id);
         entity.setActive(false);
         categoryRepo.save(entity);
     }
@@ -92,8 +90,8 @@ public class ExpenseServiceImpl implements ExpenseService {
     }
 
     @Override @Transactional(readOnly = true)
-    public ExpenseResponse getById(Long id) {
-        return mapper.toResponse(findOrThrow(id));
+    public ExpenseResponse getById(Long restaurantId, Long id) {
+        return mapper.toResponse(findOwned(restaurantId, id));
     }
 
     @Override
@@ -114,8 +112,8 @@ public class ExpenseServiceImpl implements ExpenseService {
     }
 
     @Override
-    public ExpenseResponse update(Long id, ExpenseRequest request) {
-        Expense entity = findOrThrow(id);
+    public ExpenseResponse update(Long restaurantId, Long id, ExpenseRequest request) {
+        Expense entity = findOwned(restaurantId, id);
         var category = categoryRepo.findById(request.getCategoryId())
                 .orElseThrow(() -> new ResourceNotFoundException("ExpenseCategory", request.getCategoryId()));
         var employee = employeeRepo.findById(request.getEmployeeId())
@@ -137,13 +135,31 @@ public class ExpenseServiceImpl implements ExpenseService {
     }
 
     @Override
-    public void deactivate(Long id) {
-        Expense entity = findOrThrow(id);
+    public void deactivate(Long restaurantId, Long id) {
+        Expense entity = findOwned(restaurantId, id);
         entity.setActive(false);
         expenseRepo.save(entity);
     }
 
     private Expense findOrThrow(Long id) {
         return expenseRepo.findById(id).orElseThrow(() -> new ResourceNotFoundException("Expense", id));
+    }
+
+    /** Busca el registro solo dentro del restaurante de la ruta — 404 si es de otro restaurante (no revela que existe). */
+    private Expense findOwned(Long restaurantId, Long id) {
+        Expense entity = findOrThrow(id);
+        if (!entity.getRestaurant().getId().equals(restaurantId)) {
+            throw new ResourceNotFoundException("Expense", id);
+        }
+        return entity;
+    }
+
+    private ExpenseCategory findOwnedCategory(Long restaurantId, Long id) {
+        ExpenseCategory entity = categoryRepo.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("ExpenseCategory", id));
+        if (!entity.getRestaurant().getId().equals(restaurantId)) {
+            throw new ResourceNotFoundException("ExpenseCategory", id);
+        }
+        return entity;
     }
 }

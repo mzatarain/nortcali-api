@@ -52,7 +52,7 @@ public class MenuController {
     @GetMapping("/restaurants/{restaurantId}/menu/categories/{id}")
     public ResponseEntity<MenuCategoryResponse> getCategoryById(@PathVariable Long restaurantId,
                                                                 @PathVariable Long id) {
-        return ResponseEntity.ok(categoryService.getById(id));
+        return ResponseEntity.ok(categoryService.getById(restaurantId, id));
     }
 
     @PostMapping("/restaurants/{restaurantId}/menu/categories")
@@ -66,13 +66,13 @@ public class MenuController {
     public ResponseEntity<MenuCategoryResponse> updateCategory(@PathVariable Long restaurantId,
                                                                @PathVariable Long id,
                                                                @Valid @RequestBody MenuCategoryRequest request) {
-        return ResponseEntity.ok(categoryService.update(id, request));
+        return ResponseEntity.ok(categoryService.update(restaurantId, id, request));
     }
 
     @DeleteMapping("/restaurants/{restaurantId}/menu/categories/{id}")
     public ResponseEntity<Void> deactivateCategory(@PathVariable Long restaurantId,
                                                    @PathVariable Long id) {
-        categoryService.deactivate(id);
+        categoryService.deactivate(restaurantId, id);
         return ResponseEntity.noContent().build();
     }
 
@@ -88,7 +88,7 @@ public class MenuController {
     @GetMapping("/restaurants/{restaurantId}/menu/items/{id}")
     public ResponseEntity<MenuItemResponse> getItemById(@PathVariable Long restaurantId,
                                                         @PathVariable Long id) {
-        return ResponseEntity.ok(itemService.getById(id));
+        return ResponseEntity.ok(itemService.getById(restaurantId, id));
     }
 
     @PostMapping("/restaurants/{restaurantId}/menu/items")
@@ -102,13 +102,13 @@ public class MenuController {
     public ResponseEntity<MenuItemResponse> updateItem(@PathVariable Long restaurantId,
                                                        @PathVariable Long id,
                                                        @Valid @RequestBody MenuItemRequest request) {
-        return ResponseEntity.ok(itemService.update(id, request));
+        return ResponseEntity.ok(itemService.update(restaurantId, id, request));
     }
 
     @DeleteMapping("/restaurants/{restaurantId}/menu/items/{id}")
     public ResponseEntity<Void> deactivateItem(@PathVariable Long restaurantId,
                                                @PathVariable Long id) {
-        itemService.deactivate(id);
+        itemService.deactivate(restaurantId, id);
         return ResponseEntity.noContent().build();
     }
 

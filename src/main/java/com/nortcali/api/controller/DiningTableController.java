@@ -36,7 +36,7 @@ public class DiningTableController {
     @GetMapping("/{id}")
     public ResponseEntity<DiningTableResponse> getById(@PathVariable Long restaurantId,
                                                         @PathVariable Long id) {
-        return ResponseEntity.ok(tableService.getById(id));
+        return ResponseEntity.ok(tableService.getById(restaurantId, id));
     }
 
     @PostMapping
@@ -52,14 +52,14 @@ public class DiningTableController {
     public ResponseEntity<DiningTableResponse> update(@PathVariable Long restaurantId,
                                                        @PathVariable Long id,
                                                        @Valid @RequestBody DiningTableRequest request) {
-        return ResponseEntity.ok(tableService.update(id, request));
+        return ResponseEntity.ok(tableService.update(restaurantId, id, request));
     }
 
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAnyRole('ADMIN','MANAGER','TENANT_ADMIN')")
     public ResponseEntity<Void> deactivate(@PathVariable Long restaurantId,
                                             @PathVariable Long id) {
-        tableService.deactivate(id);
+        tableService.deactivate(restaurantId, id);
         return ResponseEntity.noContent().build();
     }
 }

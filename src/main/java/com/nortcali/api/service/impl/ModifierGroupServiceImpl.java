@@ -55,29 +55,29 @@ public class ModifierGroupServiceImpl implements ModifierGroupService {
     }
 
     @Override
-    public ModifierGroupResponse update(Long groupId, ModifierGroupRequest request) {
-        ModifierGroup entity = findGroupOrThrow(groupId);
+    public ModifierGroupResponse update(Long restaurantId, Long groupId, ModifierGroupRequest request) {
+        ModifierGroup entity = findOwnedGroup(restaurantId, groupId);
         entity.setName(request.getName());
         return mapper.toGroupResponse(groupRepo.save(entity));
     }
 
     @Override
-    public void delete(Long groupId) {
-        ModifierGroup entity = findGroupOrThrow(groupId);
+    public void delete(Long restaurantId, Long groupId) {
+        ModifierGroup entity = findOwnedGroup(restaurantId, groupId);
         entity.setActive(false);
         groupRepo.save(entity);
     }
 
     @Override @Transactional(readOnly = true)
-    public List<ModifierResponse> getModifiers(Long groupId) {
-        findGroupOrThrow(groupId);
+    public List<ModifierResponse> getModifiers(Long restaurantId, Long groupId) {
+        findOwnedGroup(restaurantId, groupId);
         return modifierRepo.findByGroupId(groupId).stream()
                 .map(mapper::toModifierResponse).toList();
     }
 
     @Override
-    public ModifierResponse addModifier(Long groupId, ModifierRequest request) {
-        ModifierGroup group = findGroupOrThrow(groupId);
+    public ModifierResponse addModifier(Long restaurantId, Long groupId, ModifierRequest request) {
+        ModifierGroup group = findOwnedGroup(restaurantId, groupId);
         Modifier modifier = new Modifier();
         modifier.setName(request.getName());
         modifier.setGroup(group);
@@ -85,15 +85,15 @@ public class ModifierGroupServiceImpl implements ModifierGroupService {
     }
 
     @Override
-    public ModifierResponse updateModifier(Long modifierId, ModifierRequest request) {
-        Modifier modifier = findModifierOrThrow(modifierId);
+    public ModifierResponse updateModifier(Long restaurantId, Long groupId, Long modifierId, ModifierRequest request) {
+        Modifier modifier = findOwnedModifier(restaurantId, groupId, modifierId);
         modifier.setName(request.getName());
         return mapper.toModifierResponse(modifierRepo.save(modifier));
     }
 
     @Override
-    public void deleteModifier(Long modifierId) {
-        Modifier modifier = findModifierOrThrow(modifierId);
+    public void deleteModifier(Long restaurantId, Long groupId, Long modifierId) {
+        Modifier modifier = findOwnedModifier(restaurantId, groupId, modifierId);
         modifier.setActive(false);
         modifierRepo.save(modifier);
     }
@@ -104,5 +104,24 @@ public class ModifierGroupServiceImpl implements ModifierGroupService {
 
     private Modifier findModifierOrThrow(Long id) {
         return modifierRepo.findById(id).orElseThrow(() -> new ResourceNotFoundException("Modifier", id));
+    }
+
+    /** Grupo solo dentro del restaurante de la ruta — 404 si es de otro restaurante (no revela que existe). */
+    private ModifierGroup findOwnedGroup(Long restaurantId, Long groupId) {
+        ModifierGroup group = findGroupOrThrow(groupId);
+        if (!group.getRestaurant().getId().equals(restaurantId)) {
+            throw new ResourceNotFoundException("ModifierGroup", groupId);
+        }
+        return group;
+    }
+
+    /** Modificador solo si pertenece al grupo de la ruta y ese grupo al restaurante de la ruta. */
+    private Modifier findOwnedModifier(Long restaurantId, Long groupId, Long modifierId) {
+        Modifier modifier = findModifierOrThrow(modifierId);
+        ModifierGroup group = modifier.getGroup();
+        if (!group.getId().equals(groupId) || !group.getRestaurant().getId().equals(restaurantId)) {
+            throw new ResourceNotFoundException("Modifier", modifierId);
+        }
+        return modifier;
     }
 }

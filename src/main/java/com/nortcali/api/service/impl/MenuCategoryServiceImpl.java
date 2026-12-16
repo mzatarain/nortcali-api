@@ -43,8 +43,8 @@ public class MenuCategoryServiceImpl implements MenuCategoryService {
 
     @Override
     @Transactional(readOnly = true)
-    public MenuCategoryResponse getById(Long id) {
-        return mapper.toResponse(findOrThrow(id));
+    public MenuCategoryResponse getById(Long restaurantId, Long id) {
+        return mapper.toResponse(findOwned(restaurantId, id));
     }
 
     @Override
@@ -64,15 +64,15 @@ public class MenuCategoryServiceImpl implements MenuCategoryService {
     }
 
     @Override
-    public MenuCategoryResponse update(Long id, MenuCategoryRequest request) {
-        MenuCategory entity = findOrThrow(id);
+    public MenuCategoryResponse update(Long restaurantId, Long id, MenuCategoryRequest request) {
+        MenuCategory entity = findOwned(restaurantId, id);
         mapper.updateEntity(request, entity);
         return mapper.toResponse(categoryRepo.save(entity));
     }
 
     @Override
-    public void deactivate(Long id) {
-        MenuCategory entity = findOrThrow(id);
+    public void deactivate(Long restaurantId, Long id) {
+        MenuCategory entity = findOwned(restaurantId, id);
         entity.setActive(false);
         categoryRepo.save(entity);
         log.info("Categoría {} desactivada", id);
@@ -81,5 +81,14 @@ public class MenuCategoryServiceImpl implements MenuCategoryService {
     private MenuCategory findOrThrow(Long id) {
         return categoryRepo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("MenuCategory", id));
+    }
+
+    /** Busca el registro solo dentro del restaurante de la ruta — 404 si es de otro restaurante (no revela que existe). */
+    private MenuCategory findOwned(Long restaurantId, Long id) {
+        MenuCategory entity = findOrThrow(id);
+        if (!entity.getRestaurant().getId().equals(restaurantId)) {
+            throw new ResourceNotFoundException("MenuCategory", id);
+        }
+        return entity;
     }
 }

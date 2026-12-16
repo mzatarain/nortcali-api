@@ -43,8 +43,8 @@ public class CustomerServiceImpl implements CustomerService {
 
     @Override
     @Transactional(readOnly = true)
-    public CustomerResponse getById(Long id) {
-        return mapper.toResponse(findOrThrow(id));
+    public CustomerResponse getById(Long restaurantId, Long id) {
+        return mapper.toResponse(findOwned(restaurantId, id));
     }
 
     @Override
@@ -81,11 +81,10 @@ public class CustomerServiceImpl implements CustomerService {
     }
 
     @Override
-    public CustomerResponse update(Long id, CustomerRequest request) {
-        Customer entity = findOrThrow(id);
+    public CustomerResponse update(Long restaurantId, Long id, CustomerRequest request) {
+        Customer entity = findOwned(restaurantId, id);
         String phone = PhoneNormalizer.normalize(request.getPhone());
 
-        Long restaurantId = entity.getRestaurant().getId();
         if (!PhoneNormalizer.isPlaceholder(phone)
                 && customerRepo.existsByRestaurantIdAndPhoneAndIdNot(restaurantId, phone, id)) {
             throw new DuplicateResourceException("Ya existe otro cliente con el teléfono " + phone);
@@ -97,8 +96,8 @@ public class CustomerServiceImpl implements CustomerService {
     }
 
     @Override
-    public void deactivate(Long id) {
-        Customer entity = findOrThrow(id);
+    public void deactivate(Long restaurantId, Long id) {
+        Customer entity = findOwned(restaurantId, id);
         entity.setActive(false);
         customerRepo.save(entity);
         log.info("Cliente {} desactivado", id);
@@ -107,5 +106,14 @@ public class CustomerServiceImpl implements CustomerService {
     private Customer findOrThrow(Long id) {
         return customerRepo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Customer", id));
+    }
+
+    /** Busca el registro solo dentro del restaurante de la ruta — 404 si es de otro restaurante (no revela que existe). */
+    private Customer findOwned(Long restaurantId, Long id) {
+        Customer entity = findOrThrow(id);
+        if (!entity.getRestaurant().getId().equals(restaurantId)) {
+            throw new ResourceNotFoundException("Customer", id);
+        }
+        return entity;
     }
 }
