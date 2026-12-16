@@ -11,6 +11,7 @@ import com.nortcali.api.entity.ImpersonationAudit;
 import com.nortcali.api.entity.Restaurant;
 import com.nortcali.api.entity.Session;
 import com.nortcali.api.entity.Superadmin;
+import com.nortcali.api.entity.SuperadminSession;
 import com.nortcali.api.entity.Tenant;
 import com.nortcali.api.entity.enums.TenantStatus;
 import com.nortcali.api.exception.BusinessRuleException;
@@ -20,8 +21,10 @@ import com.nortcali.api.repository.ImpersonationAuditRepository;
 import com.nortcali.api.repository.RestaurantRepository;
 import com.nortcali.api.repository.SessionRepository;
 import com.nortcali.api.repository.SuperadminRepository;
+import com.nortcali.api.repository.SuperadminSessionRepository;
 import com.nortcali.api.repository.TenantRepository;
 import com.nortcali.api.security.JwtUtil;
+import com.nortcali.api.security.TotpUtil;
 import com.nortcali.api.service.SuperadminService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -39,6 +42,7 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.OptionalLong;
 
 @Service
 @Transactional
@@ -53,6 +57,12 @@ public class SuperadminServiceImpl implements SuperadminService {
     private final ImpersonationAuditRepository auditRepo;
     private final JwtUtil jwtUtil;
     private final PasswordEncoder passwordEncoder;
+    private final SuperadminSessionRepository superadminSessionRepo;
+
+    /** Auditoría 2026-12-15: bloqueo por cuenta (no por IP) — frena un ataque repartido entre muchas IPs. */
+    static final int MAX_FAILED_ATTEMPTS = 5;
+    static final int LOCK_MINUTES = 15;
+    private static final String TOTP_ISSUER = "NortCali";
 
     /** Fase 9 (plan SaaS): precios de plan en MXN — mismos valores que la tabla de Fase 3, para MRR sin llamar a Stripe. */
     @Value("${billing.plan-amounts.basico}")
@@ -74,7 +84,9 @@ public class SuperadminServiceImpl implements SuperadminService {
                                   SessionRepository sessionRepo,
                                   ImpersonationAuditRepository auditRepo,
                                   JwtUtil jwtUtil,
-                                  PasswordEncoder passwordEncoder) {
+                                  PasswordEncoder passwordEncoder,
+                                  SuperadminSessionRepository superadminSessionRepo) {
+        this.superadminSessionRepo = superadminSessionRepo;
         this.superadminRepo = superadminRepo;
         this.tenantRepo = tenantRepo;
         this.restaurantRepo = restaurantRepo;
@@ -85,18 +97,116 @@ public class SuperadminServiceImpl implements SuperadminService {
         this.passwordEncoder = passwordEncoder;
     }
 
+    /*
+     * noRollbackFor: el contador de intentos fallidos y el bloqueo se guardan aunque el login
+     * termine en BadCredentialsException — sin esto la excepción revertiría el incremento.
+     */
     @Override
-    public SuperadminLoginResponse login(SuperadminLoginRequest request) {
+    @Transactional(noRollbackFor = BadCredentialsException.class)
+    public SuperadminLoginResponse login(SuperadminLoginRequest request, String ipAddress) {
+        Superadmin superadmin = checkPassword(request);
+
+        if (!superadmin.isTotpEnabled()) {
+            // Primer login tras V37: todavía no hay segundo factor. Se entrega la clave para
+            // registrarla en la app (la misma en cada intento hasta confirmarla) y no hay token.
+            if (superadmin.getTotpSecret() == null) {
+                superadmin.setTotpSecret(TotpUtil.generateSecret());
+                superadminRepo.save(superadmin);
+            }
+            log.info("Superadmin '{}' debe activar el segundo factor", superadmin.getEmail());
+            return SuperadminLoginResponse.enrollment(superadmin.getName(), superadmin.getEmail(),
+                    superadmin.getTotpSecret(),
+                    TotpUtil.otpauthUri(TOTP_ISSUER, superadmin.getEmail(), superadmin.getTotpSecret()));
+        }
+
+        requireValidCode(superadmin, request.getTotpCode());
+        return openSession(superadmin, ipAddress);
+    }
+
+    @Override
+    @Transactional(noRollbackFor = BadCredentialsException.class)
+    public SuperadminLoginResponse confirmTotpEnrollment(SuperadminLoginRequest request, String ipAddress) {
+        Superadmin superadmin = checkPassword(request);
+        if (superadmin.isTotpEnabled()) {
+            throw new BusinessRuleException("El segundo factor ya está activado. Inicia sesión con tu código.");
+        }
+        if (superadmin.getTotpSecret() == null) {
+            throw new BusinessRuleException("Inicia sesión primero para obtener la clave del segundo factor.");
+        }
+        requireValidCode(superadmin, request.getTotpCode());
+        superadmin.setTotpEnabled(true);
+        log.info("Segundo factor activado para el superadmin '{}'", superadmin.getEmail());
+        return openSession(superadmin, ipAddress);
+    }
+
+    @Override
+    public void logout(String token) {
+        superadminSessionRepo.findByTokenHashAndIsActiveTrue(sha256Hex(token)).ifPresent(s -> {
+            s.setActive(false);
+            superadminSessionRepo.save(s);
+            log.info("Sesión de superadmin cerrada");
+        });
+    }
+
+    /** Valida bloqueo y contraseña; cada contraseña incorrecta cuenta para el bloqueo de la cuenta. */
+    private Superadmin checkPassword(SuperadminLoginRequest request) {
         Superadmin superadmin = superadminRepo.findByEmail(request.getEmail())
                 .orElseThrow(() -> new BadCredentialsException("Credenciales inválidas"));
 
+        LocalDateTime now = LocalDateTime.now();
+        if (superadmin.getLockedUntil() != null && superadmin.getLockedUntil().isAfter(now)) {
+            long minutes = Math.max(1, ChronoUnit.MINUTES.between(now, superadmin.getLockedUntil()) + 1);
+            throw new BusinessRuleException("Cuenta bloqueada por intentos fallidos. Intenta de nuevo en "
+                    + minutes + " min.");
+        }
         if (!passwordEncoder.matches(request.getPassword(), superadmin.getPassword())) {
+            registerFailure(superadmin);
             throw new BadCredentialsException("Credenciales inválidas");
         }
+        return superadmin;
+    }
+
+    /** Código TOTP válido y no reutilizado; un código incorrecto también cuenta para el bloqueo. */
+    private void requireValidCode(Superadmin superadmin, String code) {
+        OptionalLong step = TotpUtil.verify(superadmin.getTotpSecret(), code,
+                System.currentTimeMillis() / 1000);
+        Long lastStep = superadmin.getTotpLastStep();
+        if (step.isEmpty() || (lastStep != null && step.getAsLong() <= lastStep)) {
+            registerFailure(superadmin);
+            throw new BadCredentialsException("Código de verificación inválido");
+        }
+        superadmin.setTotpLastStep(step.getAsLong());
+    }
+
+    private void registerFailure(Superadmin superadmin) {
+        int attempts = superadmin.getFailedLoginAttempts() + 1;
+        if (attempts >= MAX_FAILED_ATTEMPTS) {
+            superadmin.setLockedUntil(LocalDateTime.now().plusMinutes(LOCK_MINUTES));
+            superadmin.setFailedLoginAttempts(0);
+            log.warn("Superadmin '{}' bloqueado {} min tras {} intentos fallidos",
+                    superadmin.getEmail(), LOCK_MINUTES, MAX_FAILED_ATTEMPTS);
+        } else {
+            superadmin.setFailedLoginAttempts(attempts);
+        }
+        superadminRepo.save(superadmin);
+    }
+
+    private SuperadminLoginResponse openSession(Superadmin superadmin, String ipAddress) {
+        superadmin.setFailedLoginAttempts(0);
+        superadmin.setLockedUntil(null);
+        superadminRepo.save(superadmin);
 
         String token = jwtUtil.generateSuperadminToken(superadmin.getEmail());
+        SuperadminSession session = new SuperadminSession();
+        session.setSuperadmin(superadmin);
+        session.setTokenHash(sha256Hex(token));
+        session.setIpAddress(ipAddress);
+        session.setActive(true);
+        session.setExpiresAt(LocalDateTime.now().plusSeconds(jwtUtil.getExpiration() / 1000));
+        superadminSessionRepo.save(session);
+
         log.info("Login de superadmin exitoso para '{}'", superadmin.getEmail());
-        return new SuperadminLoginResponse(token, superadmin.getName(), superadmin.getEmail());
+        return SuperadminLoginResponse.authenticated(token, superadmin.getName(), superadmin.getEmail());
     }
 
     @Override

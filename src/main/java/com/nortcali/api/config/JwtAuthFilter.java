@@ -1,6 +1,7 @@
 package com.nortcali.api.config;
 
 import com.nortcali.api.repository.SessionRepository;
+import com.nortcali.api.repository.SuperadminSessionRepository;
 import com.nortcali.api.security.JwtUtil;
 import com.nortcali.api.service.EmployeeDetailsService;
 import io.jsonwebtoken.io.IOException;
@@ -31,10 +32,13 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     private final JwtUtil jwtUtil;
     private final EmployeeDetailsService userDetailsService;
     private final SessionRepository sessionRepo;
+    private final SuperadminSessionRepository superadminSessionRepo;
 
     public JwtAuthFilter(JwtUtil jwtUtil,
                          EmployeeDetailsService userDetailsService,
-                         SessionRepository sessionRepo) {
+                         SessionRepository sessionRepo,
+                         SuperadminSessionRepository superadminSessionRepo) {
+        this.superadminSessionRepo = superadminSessionRepo;
         this.jwtUtil = jwtUtil;
         this.userDetailsService = userDetailsService;
         this.sessionRepo = sessionRepo;
@@ -69,6 +73,18 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             // `sessions` — se autentica directo como ROLE_SUPERADMIN a partir del propio JWT,
             // sin tocar EmployeeDetailsService/SessionRepository. Ver JwtUtil.generateSuperadminToken.
             if (jwtUtil.isSuperadminToken(token)) {
+                // Auditoría 2026-12-15: el token de superadmin solo vale con una sesión activa
+                // y vigente en superadmin_sessions (logout real; borrar al superadmin borra sus
+                // sesiones en cascada). Sin sesión no se autentica → 401 en /superadmin/**.
+                var saSession = superadminSessionRepo.findByTokenHashAndIsActiveTrue(sha256Hex(token));
+                if (saSession.isEmpty() || saSession.get().getExpiresAt().isBefore(LocalDateTime.now())) {
+                    saSession.ifPresent(s -> {
+                        s.setActive(false);
+                        superadminSessionRepo.save(s);
+                    });
+                    filterChain.doFilter(request, response);
+                    return;
+                }
                 List<GrantedAuthority> authorities = List.of(new SimpleGrantedAuthority("ROLE_SUPERADMIN"));
                 UsernamePasswordAuthenticationToken authToken =
                         new UsernamePasswordAuthenticationToken(username, null, authorities);

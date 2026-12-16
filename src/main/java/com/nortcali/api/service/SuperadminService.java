@@ -11,7 +11,13 @@ import java.util.List;
 
 public interface SuperadminService {
 
-    SuperadminLoginResponse login(SuperadminLoginRequest request);
+    SuperadminLoginResponse login(SuperadminLoginRequest request, String ipAddress);
+
+    /** Confirma el segundo factor con el primer código y abre la sesión. */
+    SuperadminLoginResponse confirmTotpEnrollment(SuperadminLoginRequest request, String ipAddress);
+
+    /** Revoca la sesión del token (no-op si ya no está activa). */
+    void logout(String token);
 
     List<TenantSummaryResponse> listTenants();
 

@@ -36,7 +36,25 @@ public class SuperadminController {
         if (!loginRateLimiter.tryConsume(httpRequest.getRemoteAddr())) {
             throw new BusinessRuleException("Demasiados intentos de inicio de sesión. Intenta de nuevo en un minuto.");
         }
-        return ResponseEntity.ok(superadminService.login(request));
+        return ResponseEntity.ok(superadminService.login(request, httpRequest.getRemoteAddr()));
+    }
+
+    @PostMapping("/auth/totp/enroll")
+    public ResponseEntity<SuperadminLoginResponse> confirmTotpEnrollment(@Valid @RequestBody SuperadminLoginRequest request,
+                                                                          HttpServletRequest httpRequest) {
+        if (!loginRateLimiter.tryConsume(httpRequest.getRemoteAddr())) {
+            throw new BusinessRuleException("Demasiados intentos de inicio de sesión. Intenta de nuevo en un minuto.");
+        }
+        return ResponseEntity.ok(superadminService.confirmTotpEnrollment(request, httpRequest.getRemoteAddr()));
+    }
+
+    @PostMapping("/auth/logout")
+    public ResponseEntity<Void> logout(HttpServletRequest httpRequest) {
+        String authHeader = httpRequest.getHeader("Authorization");
+        if (authHeader != null && authHeader.startsWith("Bearer ")) {
+            superadminService.logout(authHeader.substring(7));
+        }
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/tenants")

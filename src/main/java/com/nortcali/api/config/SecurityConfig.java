@@ -54,7 +54,8 @@ public class SecurityConfig {
                 // Fase 8 (plan SaaS): panel de superadmin — login público (valida contra la
                 // tabla separada `superadmins`), el resto de /superadmin/** exige ROLE_SUPERADMIN.
                 // Debe declararse antes de cualquier matcher genérico de abajo.
-                .requestMatchers(HttpMethod.POST, "/api/v1/superadmin/auth/login").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/v1/superadmin/auth/login",
+                        "/api/v1/superadmin/auth/totp/enroll", "/api/v1/superadmin/auth/logout").permitAll()
                 .requestMatchers("/api/v1/superadmin/**").hasRole("SUPERADMIN")
                 // Fase 3 (plan SaaS): Stripe no manda JWT — la request se valida por firma
                 // (Stripe-Signature) dentro de BillingServiceImpl.handleWebhookEvent, no por sesión
