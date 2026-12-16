@@ -1,5 +1,6 @@
 package com.nortcali.api.service.impl;
 
+import com.nortcali.api.service.TenantScopedLookup;
 import com.nortcali.api.dto.request.InventoryMovementRequest;
 import com.nortcali.api.dto.request.OrderItemRequest;
 import com.nortcali.api.dto.request.OrderRequest;
@@ -61,6 +62,8 @@ class OrderServiceImplTest {
     @Mock SaleService saleService;
     @Mock DiningTableService diningTableService;
     @Mock OrderMapper mapper;
+
+    @Mock TenantScopedLookup lookup;
 
     @InjectMocks
     OrderServiceImpl service;
@@ -147,7 +150,7 @@ class OrderServiceImplTest {
         mockSecurityContext("mesero01");
         when(restaurantRepo.findByIdWithLock(restaurantId)).thenReturn(Optional.of(restaurant(restaurantId)));
         when(employeeRepo.findByEmail("mesero01")).thenReturn(Optional.of(employee(5L)));
-        when(menuItemRepo.findById(menuItemId)).thenReturn(Optional.of(menuItem(menuItemId, "Burrito")));
+        when(lookup.menuItem(anyLong(), eq(menuItemId))).thenReturn(menuItem(menuItemId, "Burrito"));
         when(orderRepo.findMaxSequenceByFolioPrefix(eq(restaurantId), anyString())).thenReturn(null);
 
         // El save devuelve la misma orden que le entra (con id simulado)
@@ -196,8 +199,8 @@ class OrderServiceImplTest {
         mockSecurityContext("mesero01");
         when(restaurantRepo.findByIdWithLock(restaurantId)).thenReturn(Optional.of(restaurant(restaurantId)));
         when(employeeRepo.findByEmail("mesero01")).thenReturn(Optional.of(employee(5L)));
-        when(menuItemRepo.findById(10L)).thenReturn(Optional.of(menuItem(10L, "Tacos")));
-        when(menuItemRepo.findById(11L)).thenReturn(Optional.of(menuItem(11L, "Refresco")));
+        when(lookup.menuItem(anyLong(), eq(10L))).thenReturn(menuItem(10L, "Tacos"));
+        when(lookup.menuItem(anyLong(), eq(11L))).thenReturn(menuItem(11L, "Refresco"));
         when(orderRepo.findMaxSequenceByFolioPrefix(eq(restaurantId), anyString())).thenReturn(3);
         when(orderRepo.save(any(Order.class))).thenAnswer(inv -> { Order o = inv.getArgument(0); o.setId(1L); return o; });
         when(historyRepo.save(any())).thenReturn(new OrderStatusHistory());
@@ -327,7 +330,7 @@ class OrderServiceImplTest {
         // Debe llamarse register para el suministro con qty = 0.5 * 2 = 1.0
         ArgumentCaptor<InventoryMovementRequest> movCaptor =
                 ArgumentCaptor.forClass(InventoryMovementRequest.class);
-        verify(inventoryService).register(eq(1L), eq(20L), movCaptor.capture());
+        verify(inventoryService).registerAs(eq(1L), eq(20L), movCaptor.capture(), any());
 
         InventoryMovementRequest movReq = movCaptor.getValue();
         assertThat(movReq.getMovementType()).isEqualTo("salida");
@@ -357,7 +360,7 @@ class OrderServiceImplTest {
         when(recipeRepo.findByMenuItemIdAndVariantIdIsNullAndIsActiveTrue(10L)).thenReturn(Optional.of(recipe));
         // Simula que el descuento falla (ej. stock insuficiente)
         doThrow(new BusinessRuleException("Stock insuficiente"))
-                .when(inventoryService).register(anyLong(), anyLong(), any());
+                .when(inventoryService).registerAs(anyLong(), anyLong(), any(), any());
 
         // La orden igual cambia de estado; el error de inventario solo se loguea
         service.updateStatus(restaurantId, orderId, statusRequest("confirmed"));

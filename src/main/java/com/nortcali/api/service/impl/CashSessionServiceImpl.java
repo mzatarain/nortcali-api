@@ -1,5 +1,6 @@
 package com.nortcali.api.service.impl;
 
+import com.nortcali.api.service.TenantScopedLookup;
 import com.nortcali.api.dto.request.CloseCashSessionRequest;
 import com.nortcali.api.dto.request.OpenCashSessionRequest;
 import com.nortcali.api.dto.response.CashSessionResponse;
@@ -26,6 +27,8 @@ import java.time.ZoneId;
 @Slf4j
 public class CashSessionServiceImpl implements CashSessionService {
 
+    private final TenantScopedLookup lookup;
+
     private final CashSessionRepository sessionRepo;
     private final RestaurantRepository restaurantRepo;
     private final EmployeeRepository employeeRepo;
@@ -40,7 +43,9 @@ public class CashSessionServiceImpl implements CashSessionService {
                                    SaleRepository saleRepo,
                                    ExpenseRepository expenseRepo,
                                    IncomeRepository incomeRepo,
-                                   CashSessionMapper mapper) {
+                                   CashSessionMapper mapper,
+                                  TenantScopedLookup lookup) {
+        this.lookup = lookup;
         this.sessionRepo = sessionRepo;
         this.restaurantRepo = restaurantRepo;
         this.employeeRepo = employeeRepo;
@@ -60,8 +65,8 @@ public class CashSessionServiceImpl implements CashSessionService {
             throw new BusinessRuleException("Ya existe una sesión de caja abierta para este restaurante");
         }
 
-        var employee = employeeRepo.findById(request.getOpenedBy())
-                .orElseThrow(() -> new ResourceNotFoundException("Employee", request.getOpenedBy()));
+        // Quien abre la caja sale del token, nunca del cuerpo del request (auditoría 2026-12-15)
+        var employee = lookup.authenticatedEmployee();
 
         CashSession session = new CashSession();
         session.setRestaurant(restaurantRepo.getReferenceById(restaurantId));
@@ -86,8 +91,8 @@ public class CashSessionServiceImpl implements CashSessionService {
             throw new BusinessRuleException("La sesión de caja no está abierta");
         }
 
-        var closedBy = employeeRepo.findById(request.getClosedBy())
-                .orElseThrow(() -> new ResourceNotFoundException("Employee", request.getClosedBy()));
+        // Quien cierra la caja sale del token, nunca del cuerpo del request (auditoría 2026-12-15)
+        var closedBy = lookup.authenticatedEmployee();
 
         LocalDate today = LocalDate.now(ZoneId.of(session.getRestaurant().getTimezone()));
 

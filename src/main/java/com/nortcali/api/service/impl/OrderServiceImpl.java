@@ -1,5 +1,6 @@
 package com.nortcali.api.service.impl;
 
+import com.nortcali.api.service.TenantScopedLookup;
 import com.nortcali.api.dto.request.*;
 import com.nortcali.api.dto.response.*;
 import com.nortcali.api.entity.*;
@@ -38,6 +39,8 @@ import java.util.Set;
 @Transactional
 @Slf4j
 public class OrderServiceImpl implements OrderService {
+
+    private final TenantScopedLookup lookup;
 
     // Transiciones de estado permitidas
     private static final Map<OrderStatus, Set<OrderStatus>> ALLOWED_TRANSITIONS = Map.of(
@@ -79,7 +82,9 @@ public class OrderServiceImpl implements OrderService {
                             InventoryMovementService inventoryService,
                             SaleService saleService,
                             DiningTableService diningTableService,
-                            OrderMapper mapper) {
+                            OrderMapper mapper,
+                            TenantScopedLookup lookup) {
+        this.lookup = lookup;
         this.orderRepo = orderRepo;
         this.historyRepo = historyRepo;
         this.paymentRepo = paymentRepo;
@@ -166,12 +171,10 @@ public class OrderServiceImpl implements OrderService {
 
         // Cliente y repartidor opcionales
         if (request.getCustomerId() != null) {
-            order.setCustomer(customerRepo.findById(request.getCustomerId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Customer", request.getCustomerId())));
+            order.setCustomer(lookup.customer(restaurantId, request.getCustomerId()));
         }
         if (request.getDriverId() != null) {
-            order.setDriver(driverRepo.findById(request.getDriverId())
-                    .orElseThrow(() -> new ResourceNotFoundException("DeliveryDriver", request.getDriverId())));
+            order.setDriver(lookup.driver(restaurantId, request.getDriverId()));
         }
 
         // Mesa obligatoria para dine_in — ocupación automática al crear la orden
@@ -414,9 +417,9 @@ public class OrderServiceImpl implements OrderService {
 
     private List<OrderItem> buildItems(List<OrderItemRequest> itemRequests, Order order) {
         List<OrderItem> result = new ArrayList<>();
+        Long restaurantId = order.getRestaurant().getId();
         for (var dto : itemRequests) {
-            var menuItem = menuItemRepo.findById(dto.getMenuItemId())
-                    .orElseThrow(() -> new ResourceNotFoundException("MenuItem", dto.getMenuItemId()));
+            var menuItem = lookup.menuItem(restaurantId, dto.getMenuItemId());
 
             OrderItem item = new OrderItem();
             item.setOrder(order);
@@ -426,16 +429,14 @@ public class OrderServiceImpl implements OrderService {
             item.setGroupLabel(dto.getGroupLabel());
 
             if (dto.getVariantId() != null) {
-                item.setVariant(variantRepo.findById(dto.getVariantId())
-                        .orElseThrow(() -> new ResourceNotFoundException("MenuItemVariant", dto.getVariantId())));
+                item.setVariant(lookup.variant(restaurantId, dto.getVariantId()));
             }
 
             // Resolver modificadores y calcular precio extra por unidad
             BigDecimal modifierPricePerUnit = BigDecimal.ZERO;
             if (dto.getModifiers() != null) {
                 for (var modDto : dto.getModifiers()) {
-                    var modifier = modifierRepo.findById(modDto.getModifierId())
-                            .orElseThrow(() -> new ResourceNotFoundException("Modifier", modDto.getModifierId()));
+                    var modifier = lookup.modifier(restaurantId, modDto.getModifierId());
                     OrderItemModifier oim = new OrderItemModifier();
                     oim.setOrderItem(item);
                     oim.setModifier(modifier);
@@ -506,9 +507,8 @@ public class OrderServiceImpl implements OrderService {
             InventoryMovementRequest movReq = new InventoryMovementRequest();
             movReq.setMovementType("salida");
             movReq.setQuantity(totalQty);
-            movReq.setEmployeeId(employeeId);
             try {
-                inventoryService.register(restaurantId, ingredient.getSupply().getId(), movReq);
+                inventoryService.registerAs(restaurantId, ingredient.getSupply().getId(), movReq, employeeId);
             } catch (Exception e) {
                 log.warn("No se pudo descontar insumo {} para orden {}: {}",
                         ingredient.getSupply().getId(), folio, e.getMessage());

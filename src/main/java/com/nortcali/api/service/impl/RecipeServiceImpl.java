@@ -1,5 +1,6 @@
 package com.nortcali.api.service.impl;
 
+import com.nortcali.api.service.TenantScopedLookup;
 import com.nortcali.api.dto.request.RecipeRequest;
 import com.nortcali.api.dto.response.RecipeResponse;
 import com.nortcali.api.entity.MenuItem;
@@ -22,6 +23,8 @@ import java.util.List;
 @Slf4j
 public class RecipeServiceImpl implements RecipeService {
 
+    private final TenantScopedLookup lookup;
+
     private final RecipeRepository recipeRepo;
     private final MenuItemRepository menuItemRepo;
     private final MenuItemVariantRepository variantRepo;
@@ -34,7 +37,9 @@ public class RecipeServiceImpl implements RecipeService {
                              MenuItemVariantRepository variantRepo,
                              SupplyRepository supplyRepo,
                              UnitRepository unitRepo,
-                             RecipeMapper mapper) {
+                             RecipeMapper mapper,
+                             TenantScopedLookup lookup) {
+        this.lookup = lookup;
         this.recipeRepo = recipeRepo;
         this.menuItemRepo = menuItemRepo;
         this.variantRepo = variantRepo;
@@ -82,8 +87,7 @@ public class RecipeServiceImpl implements RecipeService {
         recipe.setActive(request.isActive());
 
         if (request.getVariantId() != null) {
-            var variant = variantRepo.findById(request.getVariantId())
-                    .orElseThrow(() -> new ResourceNotFoundException("MenuItemVariant", request.getVariantId()));
+            var variant = lookup.variant(restaurantId, request.getVariantId());
             recipe.setVariant(variant);
         }
 
@@ -107,10 +111,10 @@ public class RecipeServiceImpl implements RecipeService {
 
     private List<RecipeIngredient> buildIngredients(RecipeRequest request, Recipe recipe) {
         Long tenantId = recipe.getMenuItem().getRestaurant().getTenant().getId();
+        Long restaurantId = recipe.getMenuItem().getRestaurant().getId();
         List<RecipeIngredient> result = new ArrayList<>();
         for (var dto : request.getIngredients()) {
-            var supply = supplyRepo.findById(dto.getSupplyId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Supply", dto.getSupplyId()));
+            var supply = lookup.supply(restaurantId, dto.getSupplyId());
             // Fase 4 (plan SaaS): `units` ya no es un catálogo global (V23) — sin esta
             // verificación, una receta podría referenciar la unidad de otro tenant.
             var unit = unitRepo.findById(dto.getUnitId())

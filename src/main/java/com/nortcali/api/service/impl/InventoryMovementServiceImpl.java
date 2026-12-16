@@ -1,5 +1,6 @@
 package com.nortcali.api.service.impl;
 
+import com.nortcali.api.service.TenantScopedLookup;
 import com.nortcali.api.dto.request.InventoryMovementRequest;
 import com.nortcali.api.dto.response.InventoryMovementResponse;
 import com.nortcali.api.entity.InventoryMovement;
@@ -25,6 +26,8 @@ import java.util.List;
 @Slf4j
 public class InventoryMovementServiceImpl implements InventoryMovementService {
 
+    private final TenantScopedLookup lookup;
+
     private final InventoryMovementRepository movementRepo;
     private final SupplyRepository supplyRepo;
     private final EmployeeRepository employeeRepo;
@@ -33,7 +36,9 @@ public class InventoryMovementServiceImpl implements InventoryMovementService {
     public InventoryMovementServiceImpl(InventoryMovementRepository movementRepo,
                                         SupplyRepository supplyRepo,
                                         EmployeeRepository employeeRepo,
-                                        InventoryMovementMapper mapper) {
+                                        InventoryMovementMapper mapper,
+                                        TenantScopedLookup lookup) {
+        this.lookup = lookup;
         this.movementRepo = movementRepo;
         this.supplyRepo = supplyRepo;
         this.employeeRepo = employeeRepo;
@@ -52,9 +57,23 @@ public class InventoryMovementServiceImpl implements InventoryMovementService {
                 .stream().map(mapper::toResponse).toList();
     }
 
+    /** Movimiento desde el panel: el responsable sale del token, nunca del cuerpo (auditoría 2026-12-15). */
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public InventoryMovementResponse register(Long restaurantId, Long supplyId, InventoryMovementRequest request) {
+        return doRegister(restaurantId, supplyId, request, lookup.authenticatedEmployee());
+    }
+
+    /** Movimiento interno (descuento por orden): se atribuye al empleado de la orden, validado contra el restaurante. */
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public InventoryMovementResponse registerAs(Long restaurantId, Long supplyId, InventoryMovementRequest request,
+                                                Long employeeId) {
+        return doRegister(restaurantId, supplyId, request, lookup.employee(restaurantId, employeeId));
+    }
+
+    private InventoryMovementResponse doRegister(Long restaurantId, Long supplyId, InventoryMovementRequest request,
+                                                 com.nortcali.api.entity.Employee employee) {
         Supply supply = supplyRepo.findById(supplyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Supply", supplyId));
 
@@ -96,9 +115,6 @@ public class InventoryMovementServiceImpl implements InventoryMovementService {
             log.warn("ALERTA: insumo '{}' (id={}) está por debajo del stock mínimo. Stock: {}, Mínimo: {}",
                     supply.getName(), supply.getId(), newStock, supply.getMinimumStock());
         }
-
-        var employee = employeeRepo.findById(request.getEmployeeId())
-                .orElseThrow(() -> new ResourceNotFoundException("Employee", request.getEmployeeId()));
 
         InventoryMovement movement = new InventoryMovement();
         movement.setSupply(supply);

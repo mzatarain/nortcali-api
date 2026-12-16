@@ -1,5 +1,6 @@
 package com.nortcali.api.service.impl;
 
+import com.nortcali.api.service.TenantScopedLookup;
 import com.nortcali.api.dto.request.OpenCashSessionRequest;
 import com.nortcali.api.dto.response.CashSessionResponse;
 import com.nortcali.api.entity.CashSession;
@@ -36,6 +37,8 @@ class CashSessionServiceImplTest {
     @Mock IncomeRepository incomeRepo;
     @Mock CashSessionMapper mapper;
 
+    @Mock TenantScopedLookup lookup;
+
     @InjectMocks
     CashSessionServiceImpl service;
 
@@ -56,6 +59,7 @@ class CashSessionServiceImplTest {
 
     private Employee employee(Long id) {
         Employee e = new Employee();
+        org.springframework.test.util.ReflectionTestUtils.setField(e, "id", id);
         e.setUsername("caja01");
         return e;
     }
@@ -70,7 +74,7 @@ class CashSessionServiceImplTest {
 
         when(restaurantRepo.findById(restaurantId)).thenReturn(Optional.of(restaurant(restaurantId)));
         when(sessionRepo.existsByRestaurantIdAndStatus(restaurantId, CashSessionStatus.OPEN)).thenReturn(false);
-        when(employeeRepo.findById(employeeId)).thenReturn(Optional.of(employee(employeeId)));
+        when(lookup.authenticatedEmployee()).thenReturn(employee(employeeId));
         when(restaurantRepo.getReferenceById(restaurantId)).thenReturn(restaurant(restaurantId));
 
         CashSession saved = new CashSession();
@@ -119,19 +123,23 @@ class CashSessionServiceImplTest {
         verify(sessionRepo, never()).save(any());
     }
 
-    // ── open: empleado no encontrado ──────────────────────────────────────────
+    // ── open: el responsable sale del token, no del cuerpo (auditoría 2026-12-15) ──
 
     @Test
-    void open_lanzaResourceNotFoundException_cuandoEmpleadoNoExiste() {
+    void open_usaElEmpleadoAutenticado_eIgnoraOpenedByDelRequest() {
         Long restaurantId = 1L;
 
         when(restaurantRepo.findById(restaurantId)).thenReturn(Optional.of(restaurant(restaurantId)));
         when(sessionRepo.existsByRestaurantIdAndStatus(restaurantId, CashSessionStatus.OPEN)).thenReturn(false);
-        when(employeeRepo.findById(99L)).thenReturn(Optional.empty());
+        when(lookup.authenticatedEmployee()).thenReturn(employee(5L));
+        when(restaurantRepo.getReferenceById(restaurantId)).thenReturn(restaurant(restaurantId));
+        when(sessionRepo.save(any(CashSession.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        assertThatThrownBy(() -> service.open(restaurantId, openRequest(new BigDecimal("100.00"), 99L)))
-                .isInstanceOf(ResourceNotFoundException.class);
+        service.open(restaurantId, openRequest(new BigDecimal("100.00"), 99L));
 
-        verify(sessionRepo, never()).save(any());
+        ArgumentCaptor<CashSession> captor = ArgumentCaptor.forClass(CashSession.class);
+        verify(sessionRepo).save(captor.capture());
+        assertThat(captor.getValue().getOpenedBy().getId()).isEqualTo(5L);
+        verify(employeeRepo, never()).findById(any());
     }
 }

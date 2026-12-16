@@ -15,7 +15,8 @@ public class SaleRequest {
     @NotNull(message = "La fecha de venta es obligatoria")
     private LocalDate saleDate;
 
-    @NotNull(message = "El empleado es obligatorio")
+    /** Ignorado: el empleado responsable sale del token (auditoría 2026-12-15). Se conserva para no
+     *  romper clientes que todavía lo envían. */
     private Long employeeId;
 
     private String paymentMethod;

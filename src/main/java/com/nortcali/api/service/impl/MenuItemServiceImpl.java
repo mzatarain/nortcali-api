@@ -1,5 +1,6 @@
 package com.nortcali.api.service.impl;
 
+import com.nortcali.api.service.TenantScopedLookup;
 import com.nortcali.api.dto.request.MenuItemRequest;
 import com.nortcali.api.dto.response.MenuItemResponse;
 import com.nortcali.api.entity.MenuItem;
@@ -21,6 +22,8 @@ import java.util.List;
 @Slf4j
 public class MenuItemServiceImpl implements MenuItemService {
 
+    private final TenantScopedLookup lookup;
+
     private final MenuItemRepository itemRepo;
     private final RestaurantRepository restaurantRepo;
     private final MenuCategoryRepository categoryRepo;
@@ -29,7 +32,9 @@ public class MenuItemServiceImpl implements MenuItemService {
     public MenuItemServiceImpl(MenuItemRepository itemRepo,
                                RestaurantRepository restaurantRepo,
                                MenuCategoryRepository categoryRepo,
-                               MenuItemMapper mapper) {
+                               MenuItemMapper mapper,
+                               TenantScopedLookup lookup) {
+        this.lookup = lookup;
         this.itemRepo = itemRepo;
         this.restaurantRepo = restaurantRepo;
         this.categoryRepo = categoryRepo;
@@ -75,8 +80,7 @@ public class MenuItemServiceImpl implements MenuItemService {
     public MenuItemResponse update(Long restaurantId, Long id, MenuItemRequest request) {
         MenuItem entity = findOwned(restaurantId, id);
 
-        var category = categoryRepo.findById(request.getCategoryId())
-                .orElseThrow(() -> new ResourceNotFoundException("MenuCategory", request.getCategoryId()));
+        var category = lookup.menuCategory(restaurantId, request.getCategoryId());
 
         mapper.updateEntity(request, entity);
         entity.setCategory(category);

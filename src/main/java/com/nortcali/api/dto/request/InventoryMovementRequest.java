@@ -15,7 +15,8 @@ public class InventoryMovementRequest {
     @DecimalMin(value = "0.0001", message = "La cantidad debe ser mayor a cero")
     private BigDecimal quantity;
 
-    @NotNull(message = "El empleado es obligatorio")
+    /** Ignorado: el empleado responsable sale del token (auditoría 2026-12-15). Se conserva para no
+     *  romper clientes que todavía lo envían. */
     private Long employeeId;
 
     public String getMovementType() { return movementType; }

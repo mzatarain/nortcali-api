@@ -5,6 +5,7 @@ import com.nortcali.api.dto.request.LoginRequest;
 import com.nortcali.api.entity.Customer;
 import com.nortcali.api.entity.Employee;
 import com.nortcali.api.entity.Expense;
+import com.nortcali.api.entity.ExpenseCategory;
 import com.nortcali.api.entity.Modifier;
 import com.nortcali.api.entity.ModifierGroup;
 import com.nortcali.api.entity.Restaurant;
@@ -13,11 +14,14 @@ import com.nortcali.api.entity.Tenant;
 import com.nortcali.api.repository.CustomerRepository;
 import com.nortcali.api.repository.EmployeeRepository;
 import com.nortcali.api.repository.ExpenseRepository;
+import com.nortcali.api.repository.ExpenseCategoryRepository;
+import com.nortcali.api.repository.RestaurantRepository;
 import com.nortcali.api.repository.ModifierGroupRepository;
 import com.nortcali.api.repository.ModifierRepository;
 import com.nortcali.api.repository.SessionRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -34,6 +38,7 @@ import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.Set;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.never;
@@ -69,6 +74,11 @@ class CrossTenantResourceAccessIntegrationTest {
     @MockitoBean ExpenseRepository expenseRepo;
     @MockitoBean ModifierGroupRepository groupRepo;
     @MockitoBean ModifierRepository modifierRepo;
+    @MockitoBean RestaurantRepository restaurantRepo;
+    @MockitoBean ExpenseCategoryRepository expenseCategoryRepo;
+
+    private Employee employee;
+    private Session activeSession;
 
     private static final String EMAIL = "duena@negocio1.com";
     private static final String PASSWORD = "Secure#2026";
@@ -82,6 +92,9 @@ class CrossTenantResourceAccessIntegrationTest {
     private static final Long FOREIGN_GROUP_ID = 77L;
     private static final Long OWN_MODIFIER_ID = 70L;
     private static final Long FOREIGN_MODIFIER_ID = 770L;
+    private static final Long LOGGED_IN_EMPLOYEE_ID = 5L;
+    private static final Long OWN_EXPENSE_CATEGORY_ID = 50L;
+    private static final Long FOREIGN_EXPENSE_CATEGORY_ID = 550L;
 
     private static final String BASE = "/api/v1/restaurants/" + OWN_RESTAURANT_ID;
 
@@ -101,7 +114,8 @@ class CrossTenantResourceAccessIntegrationTest {
 
         // TENANT_ADMIN: el rol más alto de un negocio — pasa todos los @PreAuthorize, así la
         // única barrera que se prueba es la pertenencia del recurso al restaurante.
-        Employee employee = new Employee();
+        employee = new Employee();
+        org.springframework.test.util.ReflectionTestUtils.setField(employee, "id", LOGGED_IN_EMPLOYEE_ID);
         employee.setUsername("duena1");
         employee.setEmail(EMAIL);
         employee.setPassword(passwordEncoder.encode(PASSWORD));
@@ -118,7 +132,7 @@ class CrossTenantResourceAccessIntegrationTest {
         when(employeeRepo.findByRestaurantsId(anyLong())).thenReturn(java.util.List.of());
         when(sessionRepo.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
-        Session activeSession = new Session();
+        activeSession = new Session();
         activeSession.setActive(true);
         activeSession.setExpiresAt(LocalDateTime.now(ZoneOffset.UTC).plusHours(24));
         activeSession.setEmployee(employee);
@@ -138,6 +152,85 @@ class CrossTenantResourceAccessIntegrationTest {
         when(groupRepo.findById(FOREIGN_GROUP_ID)).thenReturn(Optional.of(foreignGroup));
         when(modifierRepo.findById(OWN_MODIFIER_ID)).thenReturn(Optional.of(modifier(OWN_MODIFIER_ID, ownGroup)));
         when(modifierRepo.findById(FOREIGN_MODIFIER_ID)).thenReturn(Optional.of(modifier(FOREIGN_MODIFIER_ID, foreignGroup)));
+
+        when(restaurantRepo.findById(OWN_RESTAURANT_ID)).thenReturn(Optional.of(ownRestaurant));
+        when(restaurantRepo.getReferenceById(OWN_RESTAURANT_ID)).thenReturn(ownRestaurant);
+        when(expenseCategoryRepo.findById(OWN_EXPENSE_CATEGORY_ID))
+                .thenReturn(Optional.of(expenseCategory(OWN_EXPENSE_CATEGORY_ID, ownRestaurant)));
+        when(expenseCategoryRepo.findById(FOREIGN_EXPENSE_CATEGORY_ID))
+                .thenReturn(Optional.of(expenseCategory(FOREIGN_EXPENSE_CATEGORY_ID, foreignRestaurant)));
+        when(expenseRepo.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+    }
+
+    // ── HIGH (auditoría 2026-12-15): IDs ajenos en el cuerpo y employeeId suplantable ──
+
+    @Test
+    void gastoConCategoriaDeOtroNegocio_devuelve404YNoSeGuarda() throws Exception {
+        String token = login();
+
+        mockMvc.perform(post(BASE + "/expenses")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(expenseJson(FOREIGN_EXPENSE_CATEGORY_ID, 12345L)))
+                .andExpect(status().isNotFound());
+
+        verify(expenseRepo, never()).save(any());
+    }
+
+    @Test
+    void gasto_seRegistraANombreDelEmpleadoDelToken_noDelEmployeeIdDelCuerpo() throws Exception {
+        String token = login();
+
+        mockMvc.perform(post(BASE + "/expenses")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(expenseJson(OWN_EXPENSE_CATEGORY_ID, 12345L)))
+                .andExpect(status().isCreated());
+
+        ArgumentCaptor<Expense> captor = ArgumentCaptor.forClass(Expense.class);
+        verify(expenseRepo).save(captor.capture());
+        assertThat(captor.getValue().getEmployee().getId()).isEqualTo(LOGGED_IN_EMPLOYEE_ID);
+        verify(employeeRepo, never()).findById(12345L);
+    }
+
+    // ── HIGH (auditoría 2026-12-15): empleado dado de baja conserva el acceso ──
+
+    @Test
+    void empleadoDesactivado_pierdeLaSesionYNoPuedeRenovarla() throws Exception {
+        String token = login();
+        employee.setStatus("INACTIVE");
+
+        mockMvc.perform(get(BASE + "/customers/" + OWN_CUSTOMER_ID)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized());
+        assertThat(activeSession.isActive()).isFalse();
+
+        mockMvc.perform(post("/api/v1/auth/refresh")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void empleadoBloqueado_pierdeLaSesion() throws Exception {
+        String token = login();
+        employee.setLocked(true);
+
+        mockMvc.perform(get(BASE + "/customers/" + OWN_CUSTOMER_ID)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized());
+    }
+
+    private static String expenseJson(Long categoryId, Long employeeId) {
+        return "{\"concept\":\"Gas\",\"amount\":100.00,\"expenseDate\":\"2026-12-01\","
+                + "\"categoryId\":" + categoryId + ",\"employeeId\":" + employeeId + "}";
+    }
+
+    private static ExpenseCategory expenseCategory(Long id, Restaurant restaurant) {
+        ExpenseCategory c = new ExpenseCategory();
+        c.setId(id);
+        c.setName("Categoría " + id);
+        c.setRestaurant(restaurant);
+        return c;
     }
 
     @Test

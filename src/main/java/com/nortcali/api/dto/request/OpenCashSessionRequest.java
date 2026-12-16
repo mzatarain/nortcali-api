@@ -11,7 +11,8 @@ public class OpenCashSessionRequest {
     @DecimalMin(value = "0.0", message = "El monto de apertura no puede ser negativo")
     private BigDecimal openingAmount;
 
-    @NotNull(message = "El empleado que abre la caja es obligatorio")
+    /** Ignorado: el empleado responsable sale del token (auditoría 2026-12-15). Se conserva para no
+     *  romper clientes que todavía lo envían. */
     private Long openedBy;
 
     public BigDecimal getOpeningAmount() { return openingAmount; }

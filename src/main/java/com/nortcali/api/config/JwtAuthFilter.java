@@ -17,6 +17,7 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -93,9 +94,25 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 }
             }
 
+            UserDetails userDetails = null;
             if (sessionValid) {
-                UserDetails userDetails =
-                        userDetailsService.loadUserByUsername(username);
+                // Auditoría 2026-12-15 (HIGH "empleado dado de baja conserva el acceso"): un
+                // empleado desactivado, bloqueado o borrado pierde la sesión en el siguiente
+                // request (incluido /auth/refresh, que pasa por aquí) en vez de seguir dentro.
+                try {
+                    userDetails = userDetailsService.loadUserByUsername(username);
+                } catch (UsernameNotFoundException e) {
+                    userDetails = null;
+                }
+                if (userDetails == null || !userDetails.isEnabled() || !userDetails.isAccountNonLocked()) {
+                    var s = session.get();
+                    s.setActive(false);
+                    sessionRepo.save(s);
+                    sessionValid = false;
+                }
+            }
+
+            if (sessionValid) {
 
                 UsernamePasswordAuthenticationToken authToken =
                         new UsernamePasswordAuthenticationToken(

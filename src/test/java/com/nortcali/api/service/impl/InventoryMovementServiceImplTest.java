@@ -1,5 +1,6 @@
 package com.nortcali.api.service.impl;
 
+import com.nortcali.api.service.TenantScopedLookup;
 import com.nortcali.api.dto.request.InventoryMovementRequest;
 import com.nortcali.api.dto.response.InventoryMovementResponse;
 import com.nortcali.api.entity.Employee;
@@ -35,6 +36,8 @@ class InventoryMovementServiceImplTest {
     @Mock EmployeeRepository employeeRepo;
     @Mock InventoryMovementMapper mapper;
 
+    @Mock TenantScopedLookup lookup;
+
     @InjectMocks
     InventoryMovementServiceImpl service;
 
@@ -68,7 +71,7 @@ class InventoryMovementServiceImplTest {
     private void stubEmployee() {
         Employee emp = new Employee();
         emp.setUsername("admin");
-        when(employeeRepo.findById(10L)).thenReturn(Optional.of(emp));
+        when(lookup.authenticatedEmployee()).thenReturn(emp);
     }
 
     // ── ENTRADA ────────────────────────────────────────────────────────────────

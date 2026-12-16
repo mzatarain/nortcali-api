@@ -1,5 +1,6 @@
 package com.nortcali.api.service.impl;
 
+import com.nortcali.api.service.TenantScopedLookup;
 import com.nortcali.api.dto.request.ComboItemRequest;
 import com.nortcali.api.dto.request.ComboRequest;
 import com.nortcali.api.dto.response.ComboResponse;
@@ -24,6 +25,8 @@ import java.util.List;
 @Slf4j
 public class ComboServiceImpl implements ComboService {
 
+    private final TenantScopedLookup lookup;
+
     private final ComboRepository comboRepo;
     private final RestaurantRepository restaurantRepo;
     private final MenuItemRepository menuItemRepo;
@@ -34,7 +37,9 @@ public class ComboServiceImpl implements ComboService {
                             RestaurantRepository restaurantRepo,
                             MenuItemRepository menuItemRepo,
                             MenuItemVariantRepository variantRepo,
-                            ComboMapper mapper) {
+                            ComboMapper mapper,
+                            TenantScopedLookup lookup) {
+        this.lookup = lookup;
         this.comboRepo = comboRepo;
         this.restaurantRepo = restaurantRepo;
         this.menuItemRepo = menuItemRepo;
@@ -91,11 +96,9 @@ public class ComboServiceImpl implements ComboService {
             ComboItem item = new ComboItem();
             item.setCombo(combo);
             item.setQuantity(itemReq.getQuantity());
-            item.setMenuItem(menuItemRepo.findById(itemReq.getMenuItemId())
-                    .orElseThrow(() -> new ResourceNotFoundException("MenuItem", itemReq.getMenuItemId())));
+            item.setMenuItem(lookup.menuItem(combo.getRestaurant().getId(), itemReq.getMenuItemId()));
             if (itemReq.getVariantId() != null) {
-                item.setVariant(variantRepo.findById(itemReq.getVariantId())
-                        .orElseThrow(() -> new ResourceNotFoundException("MenuItemVariant", itemReq.getVariantId())));
+                item.setVariant(lookup.variant(combo.getRestaurant().getId(), itemReq.getVariantId()));
             }
             combo.getItems().add(item);
         }

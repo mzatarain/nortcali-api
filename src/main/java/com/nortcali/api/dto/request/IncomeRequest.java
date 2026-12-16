@@ -26,7 +26,8 @@ public class IncomeRequest {
     @NotNull(message = "La categoría es obligatoria")
     private Long categoryId;
 
-    @NotNull(message = "El empleado es obligatorio")
+    /** Ignorado: el empleado responsable sale del token (auditoría 2026-12-15). Se conserva para no
+     *  romper clientes que todavía lo envían. */
     private Long employeeId;
 
     private boolean isActive = true;

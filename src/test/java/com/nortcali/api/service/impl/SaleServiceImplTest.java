@@ -1,5 +1,8 @@
 package com.nortcali.api.service.impl;
 
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.anyLong;
+import com.nortcali.api.service.TenantScopedLookup;
 import com.nortcali.api.dto.request.SaleItemRequest;
 import com.nortcali.api.dto.request.SaleRequest;
 import com.nortcali.api.dto.response.SaleResponse;
@@ -34,6 +37,8 @@ class SaleServiceImplTest {
     @Mock MenuItemRepository menuItemRepo;
     @Mock MenuItemVariantRepository variantRepo;
     @Mock SaleMapper mapper;
+
+    @Mock TenantScopedLookup lookup;
 
     @InjectMocks
     SaleServiceImpl service;
@@ -103,9 +108,9 @@ class SaleServiceImplTest {
 
         when(restaurantRepo.findById(restaurantId)).thenReturn(Optional.of(restaurant(restaurantId)));
         when(sourceRepo.findById(sourceId)).thenReturn(Optional.of(source(sourceId, new BigDecimal("15.00"))));
-        when(employeeRepo.findById(employeeId)).thenReturn(Optional.of(employee(employeeId)));
-        when(menuItemRepo.findById(10L)).thenReturn(Optional.of(menuItem(10L)));
-        when(menuItemRepo.findById(11L)).thenReturn(Optional.of(menuItem(11L)));
+        when(lookup.authenticatedEmployee()).thenReturn(employee(employeeId));
+        when(lookup.menuItem(anyLong(), eq(10L))).thenReturn(menuItem(10L));
+        when(lookup.menuItem(anyLong(), eq(11L))).thenReturn(menuItem(11L));
 
         Sale savedSale = new Sale();
         when(saleRepo.save(any(Sale.class))).thenReturn(savedSale);
@@ -135,8 +140,8 @@ class SaleServiceImplTest {
 
         when(restaurantRepo.findById(restaurantId)).thenReturn(Optional.of(restaurant(restaurantId)));
         when(sourceRepo.findById(sourceId)).thenReturn(Optional.of(source(sourceId, BigDecimal.ZERO)));
-        when(employeeRepo.findById(employeeId)).thenReturn(Optional.of(employee(employeeId)));
-        when(menuItemRepo.findById(10L)).thenReturn(Optional.of(menuItem(10L)));
+        when(lookup.authenticatedEmployee()).thenReturn(employee(employeeId));
+        when(lookup.menuItem(anyLong(), eq(10L))).thenReturn(menuItem(10L));
 
         Sale savedSale = new Sale();
         when(saleRepo.save(any(Sale.class))).thenReturn(savedSale);
@@ -159,8 +164,8 @@ class SaleServiceImplTest {
 
         when(restaurantRepo.findById(restaurantId)).thenReturn(Optional.of(restaurant(restaurantId)));
         when(sourceRepo.findById(sourceId)).thenReturn(Optional.of(source(sourceId, new BigDecimal("10.005"))));
-        when(employeeRepo.findById(employeeId)).thenReturn(Optional.of(employee(employeeId)));
-        when(menuItemRepo.findById(10L)).thenReturn(Optional.of(menuItem(10L)));
+        when(lookup.authenticatedEmployee()).thenReturn(employee(employeeId));
+        when(lookup.menuItem(anyLong(), eq(10L))).thenReturn(menuItem(10L));
 
         Sale savedSale = new Sale();
         when(saleRepo.save(any(Sale.class))).thenReturn(savedSale);

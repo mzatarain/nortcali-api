@@ -1,5 +1,6 @@
 package com.nortcali.api.service.impl;
 
+import com.nortcali.api.service.TenantScopedLookup;
 import com.nortcali.api.dto.request.VariantModifierRequest;
 import com.nortcali.api.dto.response.VariantModifierResponse;
 import com.nortcali.api.entity.MenuItemVariant;
@@ -22,6 +23,8 @@ import java.util.List;
 @Slf4j
 public class VariantModifierServiceImpl implements VariantModifierService {
 
+    private final TenantScopedLookup lookup;
+
     private final VariantModifierRepository vmRepo;
     private final MenuItemVariantRepository variantRepo;
     private final ModifierRepository modifierRepo;
@@ -30,7 +33,9 @@ public class VariantModifierServiceImpl implements VariantModifierService {
     public VariantModifierServiceImpl(VariantModifierRepository vmRepo,
                                       MenuItemVariantRepository variantRepo,
                                       ModifierRepository modifierRepo,
-                                      ModifierGroupMapper mapper) {
+                                      ModifierGroupMapper mapper,
+                                      TenantScopedLookup lookup) {
+        this.lookup = lookup;
         this.vmRepo = vmRepo;
         this.variantRepo = variantRepo;
         this.modifierRepo = modifierRepo;
@@ -47,8 +52,7 @@ public class VariantModifierServiceImpl implements VariantModifierService {
     @Override
     public VariantModifierResponse add(Long restaurantId, Long variantId, VariantModifierRequest request) {
         var variant = requireVariantInRestaurant(restaurantId, variantId);
-        var modifier = modifierRepo.findById(request.getModifierId())
-                .orElseThrow(() -> new ResourceNotFoundException("Modifier", request.getModifierId()));
+        var modifier = lookup.modifier(restaurantId, request.getModifierId());
 
         if (vmRepo.findByVariantIdAndModifierId(variantId, request.getModifierId()).isPresent()) {
             throw new BusinessRuleException("El modificador ya está asignado a esta variante");

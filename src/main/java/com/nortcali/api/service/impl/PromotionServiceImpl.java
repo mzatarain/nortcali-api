@@ -1,5 +1,6 @@
 package com.nortcali.api.service.impl;
 
+import com.nortcali.api.service.TenantScopedLookup;
 import com.nortcali.api.dto.request.PromotionItemRequest;
 import com.nortcali.api.dto.request.PromotionRequest;
 import com.nortcali.api.dto.response.PromotionResponse;
@@ -25,6 +26,8 @@ import java.util.List;
 @Slf4j
 public class PromotionServiceImpl implements PromotionService {
 
+    private final TenantScopedLookup lookup;
+
     private final PromotionRepository promotionRepo;
     private final RestaurantRepository restaurantRepo;
     private final MenuItemRepository menuItemRepo;
@@ -35,7 +38,9 @@ public class PromotionServiceImpl implements PromotionService {
                                 RestaurantRepository restaurantRepo,
                                 MenuItemRepository menuItemRepo,
                                 MenuItemVariantRepository variantRepo,
-                                PromotionMapper mapper) {
+                                PromotionMapper mapper,
+                                TenantScopedLookup lookup) {
+        this.lookup = lookup;
         this.promotionRepo = promotionRepo;
         this.restaurantRepo = restaurantRepo;
         this.menuItemRepo = menuItemRepo;
@@ -94,11 +99,9 @@ public class PromotionServiceImpl implements PromotionService {
         for (PromotionItemRequest itemReq : req.getItems()) {
             PromotionItem item = new PromotionItem();
             item.setPromotion(promotion);
-            item.setMenuItem(menuItemRepo.findById(itemReq.getMenuItemId())
-                    .orElseThrow(() -> new ResourceNotFoundException("MenuItem", itemReq.getMenuItemId())));
+            item.setMenuItem(lookup.menuItem(promotion.getRestaurant().getId(), itemReq.getMenuItemId()));
             if (itemReq.getVariantId() != null) {
-                item.setVariant(variantRepo.findById(itemReq.getVariantId())
-                        .orElseThrow(() -> new ResourceNotFoundException("MenuItemVariant", itemReq.getVariantId())));
+                item.setVariant(lookup.variant(promotion.getRestaurant().getId(), itemReq.getVariantId()));
             }
             promotion.getItems().add(item);
         }

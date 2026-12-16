@@ -1,5 +1,8 @@
 package com.nortcali.api.service.impl;
 
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.anyLong;
+import com.nortcali.api.service.TenantScopedLookup;
 import com.nortcali.api.dto.request.RecipeIngredientRequest;
 import com.nortcali.api.dto.request.RecipeRequest;
 import com.nortcali.api.dto.response.RecipeResponse;
@@ -32,6 +35,8 @@ class RecipeServiceImplTest {
     @Mock SupplyRepository supplyRepo;
     @Mock UnitRepository unitRepo;
     @Mock RecipeMapper mapper;
+
+    @Mock TenantScopedLookup lookup;
 
     @InjectMocks
     RecipeServiceImpl service;
@@ -98,7 +103,7 @@ class RecipeServiceImplTest {
 
         when(menuItemRepo.findById(menuItemId)).thenReturn(Optional.of(menuItem(menuItemId)));
         when(recipeRepo.findByMenuItemIdAndIsActiveTrue(menuItemId)).thenReturn(Optional.empty());
-        when(supplyRepo.findById(2L)).thenReturn(Optional.of(supply(2L, unitCost)));
+        when(lookup.supply(anyLong(), eq(2L))).thenReturn(supply(2L, unitCost));
         when(unitRepo.findById(3L)).thenReturn(Optional.of(unit(3L)));
 
         Recipe savedRecipe = new Recipe();
@@ -132,7 +137,7 @@ class RecipeServiceImplTest {
 
         when(menuItemRepo.findById(menuItemId)).thenReturn(Optional.of(menuItem(menuItemId)));
         when(recipeRepo.findByMenuItemIdAndIsActiveTrue(menuItemId)).thenReturn(Optional.of(existingRecipe));
-        when(supplyRepo.findById(2L)).thenReturn(Optional.of(supply(2L, new BigDecimal("15.00"))));
+        when(lookup.supply(anyLong(), eq(2L))).thenReturn(supply(2L, new BigDecimal("15.00")));
         when(unitRepo.findById(3L)).thenReturn(Optional.of(unit(3L)));
         when(recipeRepo.save(any(Recipe.class))).thenReturn(existingRecipe);
         when(mapper.toResponse(existingRecipe)).thenReturn(mock(RecipeResponse.class));
@@ -172,8 +177,8 @@ class RecipeServiceImplTest {
 
         when(menuItemRepo.findById(menuItemId)).thenReturn(Optional.of(menuItem(menuItemId)));
         when(recipeRepo.findByMenuItemIdAndIsActiveTrue(menuItemId)).thenReturn(Optional.empty());
-        when(supplyRepo.findById(2L)).thenReturn(Optional.of(supply(2L, new BigDecimal("5.00"))));
-        when(supplyRepo.findById(4L)).thenReturn(Optional.of(supply(4L, new BigDecimal("4.00"))));
+        when(lookup.supply(anyLong(), eq(2L))).thenReturn(supply(2L, new BigDecimal("5.00")));
+        when(lookup.supply(anyLong(), eq(4L))).thenReturn(supply(4L, new BigDecimal("4.00")));
         when(unitRepo.findById(3L)).thenReturn(Optional.of(unit(3L)));
 
         Recipe savedRecipe = new Recipe();
@@ -210,7 +215,7 @@ class RecipeServiceImplTest {
         Long menuItemId = 1L;
         when(menuItemRepo.findById(menuItemId)).thenReturn(Optional.of(menuItem(menuItemId)));
         when(recipeRepo.findByMenuItemIdAndIsActiveTrue(menuItemId)).thenReturn(Optional.empty());
-        when(supplyRepo.findById(99L)).thenReturn(Optional.empty());
+        when(lookup.supply(anyLong(), eq(99L))).thenThrow(new ResourceNotFoundException("Supply", 99L));
 
         assertThatThrownBy(() -> service.createOrUpdate(RESTAURANT_ID, menuItemId, requestWith(1, 99L, BigDecimal.ONE, 1L)))
                 .isInstanceOf(ResourceNotFoundException.class);

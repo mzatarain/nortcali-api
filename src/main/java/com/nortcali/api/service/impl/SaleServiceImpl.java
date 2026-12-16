@@ -1,5 +1,6 @@
 package com.nortcali.api.service.impl;
 
+import com.nortcali.api.service.TenantScopedLookup;
 import com.nortcali.api.dto.request.SaleRequest;
 import com.nortcali.api.dto.response.SaleResponse;
 import com.nortcali.api.dto.response.SalesBySourceResponse;
@@ -35,6 +36,8 @@ import java.util.Optional;
 @Slf4j
 public class SaleServiceImpl implements SaleService {
 
+    private final TenantScopedLookup lookup;
+
     private final SaleRepository saleRepo;
     private final SalesSourceRepository sourceRepo;
     private final RestaurantRepository restaurantRepo;
@@ -53,7 +56,9 @@ public class SaleServiceImpl implements SaleService {
                            MenuItemVariantRepository variantRepo,
                            OrderRepository orderRepo,
                            CashSessionRepository cashSessionRepo,
-                           SaleMapper mapper) {
+                           SaleMapper mapper,
+                           TenantScopedLookup lookup) {
+        this.lookup = lookup;
         this.saleRepo = saleRepo;
         this.sourceRepo = sourceRepo;
         this.restaurantRepo = restaurantRepo;
@@ -103,8 +108,8 @@ public class SaleServiceImpl implements SaleService {
         var source = sourceRepo.findById(request.getSourceId())
                 .filter(s -> s.getTenant().getId().equals(restaurant.getTenant().getId()))
                 .orElseThrow(() -> new ResourceNotFoundException("SalesSource", request.getSourceId()));
-        var employee = employeeRepo.findById(request.getEmployeeId())
-                .orElseThrow(() -> new ResourceNotFoundException("Employee", request.getEmployeeId()));
+        // El responsable sale del token, nunca del cuerpo del request (auditoría 2026-12-15)
+        var employee = lookup.authenticatedEmployee();
 
         LocalDate saleDate = request.getSaleDate();
         LocalDate today = LocalDate.now(ZoneId.of(restaurant.getTimezone()));
@@ -129,8 +134,7 @@ public class SaleServiceImpl implements SaleService {
         List<SaleItem> items = new ArrayList<>();
         BigDecimal total = BigDecimal.ZERO;
         for (var dto : request.getItems()) {
-            var menuItem = menuItemRepo.findById(dto.getMenuItemId())
-                    .orElseThrow(() -> new ResourceNotFoundException("MenuItem", dto.getMenuItemId()));
+            var menuItem = lookup.menuItem(restaurantId, dto.getMenuItemId());
             BigDecimal unitPrice = dto.getSubtotal()
                     .divide(BigDecimal.valueOf(dto.getQuantity()), 2, RoundingMode.HALF_UP);
             SaleItem item = new SaleItem();
@@ -140,8 +144,7 @@ public class SaleServiceImpl implements SaleService {
             item.setUnitPrice(unitPrice);
             item.setSubtotal(dto.getSubtotal());
             if (dto.getVariantId() != null) {
-                item.setVariant(variantRepo.findById(dto.getVariantId())
-                        .orElseThrow(() -> new ResourceNotFoundException("MenuItemVariant", dto.getVariantId())));
+                item.setVariant(lookup.variant(restaurantId, dto.getVariantId()));
             }
             items.add(item);
             total = total.add(dto.getSubtotal());

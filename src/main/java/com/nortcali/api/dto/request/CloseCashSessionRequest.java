@@ -2,13 +2,13 @@ package com.nortcali.api.dto.request;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
-import jakarta.validation.constraints.NotNull;
 
 import java.util.List;
 
 public class CloseCashSessionRequest {
 
-    @NotNull(message = "El empleado que cierra la caja es obligatorio")
+    /** Ignorado: el empleado responsable sale del token (auditoría 2026-12-15). Se conserva para no
+     *  romper clientes que todavía lo envían. */
     private Long closedBy;
 
     @NotEmpty(message = "Debe proveer el conteo por método de pago")

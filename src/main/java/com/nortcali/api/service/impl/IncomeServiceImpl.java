@@ -1,5 +1,6 @@
 package com.nortcali.api.service.impl;
 
+import com.nortcali.api.service.TenantScopedLookup;
 import com.nortcali.api.dto.request.IncomeCategoryRequest;
 import com.nortcali.api.dto.request.IncomeRequest;
 import com.nortcali.api.dto.response.IncomeCategoryResponse;
@@ -24,6 +25,8 @@ import java.util.List;
 @Slf4j
 public class IncomeServiceImpl implements IncomeService {
 
+    private final TenantScopedLookup lookup;
+
     private final IncomeRepository incomeRepo;
     private final IncomeCategoryRepository categoryRepo;
     private final RestaurantRepository restaurantRepo;
@@ -34,7 +37,9 @@ public class IncomeServiceImpl implements IncomeService {
                              IncomeCategoryRepository categoryRepo,
                              RestaurantRepository restaurantRepo,
                              EmployeeRepository employeeRepo,
-                             IncomeMapper mapper) {
+                             IncomeMapper mapper,
+                             TenantScopedLookup lookup) {
+        this.lookup = lookup;
         this.incomeRepo = incomeRepo;
         this.categoryRepo = categoryRepo;
         this.restaurantRepo = restaurantRepo;
@@ -85,10 +90,9 @@ public class IncomeServiceImpl implements IncomeService {
     public IncomeResponse create(Long restaurantId, IncomeRequest request) {
         restaurantRepo.findById(restaurantId)
                 .orElseThrow(() -> new ResourceNotFoundException("Restaurant", restaurantId));
-        var category = categoryRepo.findById(request.getCategoryId())
-                .orElseThrow(() -> new ResourceNotFoundException("IncomeCategory", request.getCategoryId()));
-        var employee = employeeRepo.findById(request.getEmployeeId())
-                .orElseThrow(() -> new ResourceNotFoundException("Employee", request.getEmployeeId()));
+        var category = lookup.incomeCategory(restaurantId, request.getCategoryId());
+        // El responsable sale del token, nunca del cuerpo del request (auditoría 2026-12-15)
+        var employee = lookup.authenticatedEmployee();
 
         Income entity = mapper.toEntity(request);
         entity.setRestaurant(restaurantRepo.getReferenceById(restaurantId));
@@ -103,13 +107,10 @@ public class IncomeServiceImpl implements IncomeService {
     @Override
     public IncomeResponse update(Long restaurantId, Long id, IncomeRequest request) {
         Income entity = findOwned(restaurantId, id);
-        var category = categoryRepo.findById(request.getCategoryId())
-                .orElseThrow(() -> new ResourceNotFoundException("IncomeCategory", request.getCategoryId()));
-        var employee = employeeRepo.findById(request.getEmployeeId())
-                .orElseThrow(() -> new ResourceNotFoundException("Employee", request.getEmployeeId()));
+        var category = lookup.incomeCategory(restaurantId, request.getCategoryId());
+        // Al editar se conserva quién registró el movimiento (no se acepta un employeeId del cliente)
         mapper.updateEntity(request, entity);
         entity.setCategory(category);
-        entity.setEmployee(employee);
         if (request.getPaymentMethod() != null) {
             entity.setPaymentMethod(PaymentMethod.valueOf(request.getPaymentMethod().toUpperCase()));
         }
