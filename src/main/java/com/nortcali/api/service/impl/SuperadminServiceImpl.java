@@ -202,7 +202,7 @@ public class SuperadminServiceImpl implements SuperadminService {
         session.setTokenHash(sha256Hex(token));
         session.setIpAddress(ipAddress);
         session.setActive(true);
-        session.setExpiresAt(LocalDateTime.now().plusSeconds(jwtUtil.getExpiration() / 1000));
+        session.setExpiresAt(LocalDateTime.now().plusSeconds(jwtUtil.getSuperadminExpiration() / 1000));
         superadminSessionRepo.save(session);
 
         log.info("Login de superadmin exitoso para '{}'", superadmin.getEmail());

@@ -15,16 +15,24 @@ public class JwtUtil {
 
     private final SecretKey key;
     private final long expiration;
+    /**
+     * Vida del token de superadmin, más corta que la de un empleado (auditoría de frontend
+     * 2026-12-15, MEDIUM): es la credencial que compromete a todos los negocios a la vez.
+     * Sin refresh: al expirar, el superadmin vuelve a entrar con contraseña + TOTP.
+     */
+    private final long superadminExpiration;
 
     public JwtUtil(
             @Value("${jwt.secret}") String secret,
-            @Value("${jwt.expiration}") long expiration
+            @Value("${jwt.expiration}") long expiration,
+            @Value("${jwt.superadmin-expiration:3600000}") long superadminExpiration
     ) {
         if (secret.length() < 32) {
             throw new IllegalArgumentException("JWT secret must be at least 32 characters");
         }
         this.key = Keys.hmacShaKeyFor(secret.getBytes());
         this.expiration = expiration;
+        this.superadminExpiration = superadminExpiration;
     }
 
     public String generateToken(String username, Long tenantId) {
@@ -59,7 +67,8 @@ public class JwtUtil {
     /**
      * Fase 8 (plan SaaS): token de sesión de superadmin — sin {@code tenantId}, con
      * {@code type=superadmin} para que {@code JwtAuthFilter} lo autentique como
-     * {@code ROLE_SUPERADMIN} sin pasar por {@code EmployeeDetailsService}/`sessions`.
+     * {@code ROLE_SUPERADMIN} sin pasar por {@code EmployeeDetailsService}; la sesión vive en
+     * {@code superadmin_sessions} (V37). Expira en {@code jwt.superadmin-expiration} (1 h por omisión).
      */
     public String generateSuperadminToken(String email) {
         return Jwts.builder()
@@ -70,7 +79,7 @@ public class JwtUtil {
                 // chocaba con el índice único de sessions.token → 500.
                 .id(UUID.randomUUID().toString())
                 .issuedAt(new Date())
-                .expiration(new Date(System.currentTimeMillis() + expiration))
+                .expiration(new Date(System.currentTimeMillis() + superadminExpiration))
                 .signWith(key)
                 .compact();
     }
@@ -109,6 +118,16 @@ public class JwtUtil {
     /** Devuelve la duración de expiración en milisegundos (para calcular expiresAt al crear sesión). */
     public long getExpiration() {
         return expiration;
+    }
+
+    /** Duración del token de superadmin en milisegundos (para el expiresAt de superadmin_sessions). */
+    public long getSuperadminExpiration() {
+        return superadminExpiration;
+    }
+
+    /** Fecha de expiración del token (para pruebas y diagnóstico). */
+    public Date getExpirationDate(String token) {
+        return parseClaims(token).getExpiration();
     }
 
     private Claims parseClaims(String token) {
