@@ -97,7 +97,7 @@ mvn test -Dtest="*ServiceImplTest"
 ```
 com.nortcali.api
 ├── config/              # SecurityConfig, CorsConfig, JwtAuthFilter, OpenApiConfig
-├── security/            # JwtUtil — generación y validación de tokens JWT
+├── security/            # JwtUtil (tokens JWT) y TotpUtil (segundo factor del superadmin, RFC 6238)
 ├── controller/          # REST Controllers — solo reciben y delegan al service
 ├── service/             # Interfaces de servicio
 │   └── impl/            # Implementaciones (@Service @Transactional)
@@ -122,7 +122,8 @@ com.nortcali.api
 
   | Nivel | Endpoints |
   |---|---|
-  | `permitAll` | `/auth/login`, `/auth/logout`, Swagger, `GET /actuator/health` |
+  | `permitAll` | `/auth/login`, `/auth/logout`, `/auth/register`, `/auth/forgot-password`, `/auth/reset-password`, `POST /superadmin/auth/{login,totp/enroll,logout}`, webhook de Stripe, Swagger, `GET /actuator/health` |
+  | `SUPERADMIN` | resto de `/superadmin/**` |
   | `ADMIN` | `/employee-roles/**`, `/countries/**`, `/states/**`, `/cities/**` |
   | `ADMIN` o `MANAGER` | `/restaurants` y `/restaurants/{id}` (CRUD del restaurante), `/units/**`, `/sales-sources/**` — excepto `GET /restaurants/{id}`, abierto a cualquier autenticado (el cajero necesita la CLABE al cobrar; el interceptor limita a sus restaurantes) |
   | Cualquier autenticado | Todo lo demás (órdenes, menú, inventario, caja, etc.) |
@@ -130,9 +131,15 @@ com.nortcali.api
   `@EnableMethodSecurity` activo — se pueden añadir `@PreAuthorize` en controllers/services.
   Los roles vienen de `Employee.role` (String); `EmployeeDetailsService` los convierte a `ROLE_<NOMBRE>`.
 
-- **Validación de sesión en `JwtAuthFilter`:** Dos caminos distintos:
+- **Validación de sesión en `JwtAuthFilter`:** Cuatro caminos distintos:
   1. **Firma JWT inválida** (jjwt lanza excepción en `getUsername`): el filtro devuelve `401` directamente con `response.setStatus(401); return`.
   2. **Sesión inválida o expirada** (firma válida pero `is_active=false` o `expires_at < now()`): NO se setea autenticación pero tampoco se retorna directamente — Spring Security resuelve 401 para endpoints protegidos y deja pasar a `permitAll` como `/logout`. Las sesiones expiradas se marcan `is_active=false` automáticamente en este paso.
+  3. **Empleado desactivado, bloqueado o borrado** (auditoría 2026-12-15): con sesión válida, si `EmployeeDetailsService` no lo encuentra o `isEnabled()`/`isAccountNonLocked()` es false, la sesión se marca `is_active=false` y no se autentica → 401 en el siguiente request, **incluido `/auth/refresh`** (así la renovación automática del panel no mantiene viva la sesión de alguien dado de baja).
+  4. **Token de superadmin** (`type=superadmin`): solo vale si existe una fila activa y vigente en `superadmin_sessions` con el SHA-256 del token; si no, 401. No pasa por `sessions` ni por `EmployeeDetailsService`.
+- **`TenantScopedLookup` (`service/`) — IDs que llegan del cliente:** todo id que viene en el **cuerpo** de un request (cliente, repartidor, platillo, variante, modificador, insumo, categoría de menú/gasto/ingreso) se resuelve con `lookup.customer(restaurantId, id)`, `lookup.menuItem(...)`, etc., que devuelve 404 si el registro es de otro restaurante (no revela que existe). Los ids de la **ruta** se validan en cada service con un `findOwned(restaurantId, id)` privado. Nunca `repo.findById(idDelCliente)` sin comprobar pertenencia — así nació el IDOR de la auditoría 2026-12-15.
+- **Empleado responsable = el del token:** apertura/cierre de caja, gastos, ingresos, ventas manuales y movimientos de inventario usan `lookup.authenticatedEmployee()`. Los campos `employeeId`/`openedBy`/`closedBy` siguen en los DTOs solo para no romper clientes viejos, pero se **ignoran**. Al editar un gasto o ingreso se conserva quién lo registró. Llamadas internas con un empleado ya confiable (descuento de insumos de una orden → `InventoryMovementService.registerAs(..., employeeId)`) validan que el empleado pertenezca al restaurante con `lookup.employee(restaurantId, id)`.
+- **Jerarquía de roles en `EmployeeServiceImpl`:** `ADMIN` = `TENANT_ADMIN` (3, dueño; `ADMIN` es el rol legacy del negocio original) > `MANAGER` (2) > `CASHIER`/`WAITER`/`KITCHEN`/`DELIVERY` (1). Nadie asigna un rol por encima del suyo ni edita/desactiva/degrada a alguien de mayor rango; cambiar email o contraseña de **otro** empleado requiere ser dueño o tener rango estrictamente mayor (un MANAGER restablece a un cajero, no a otro MANAGER). Violaciones → `ForbiddenException` (403). Dar de baja o cambiar email/contraseña cierra las sesiones abiertas del empleado.
+- **Auth de superadmin (Fase 8 + auditoría 2026-12-15):** tabla `superadmins` separada de `employees`. Login con contraseña **y** código TOTP; en el primer acceso (`totp_enabled = 0`) el login no da token sino la clave (`totpSecret`, `otpauthUri`) y `POST /superadmin/auth/totp/enroll` la confirma con el primer código. Un código no se acepta dos veces (`totp_last_step`). 5 fallos (contraseña o código) bloquean la cuenta 15 min (`locked_until`, por cuenta, no por IP) — los métodos de login usan `@Transactional(noRollbackFor = BadCredentialsException.class)` para que el contador sobreviva a la excepción. Cada token tiene fila en `superadmin_sessions` (logout real; `ON DELETE CASCADE` desde `superadmins`).
 - **Paginación:** Los endpoints paginados usan `@ParameterObject @PageableDefault(size=20) Pageable` y devuelven `Page<T>`. Endpoints paginados: `orders`, `sales`, `expenses`, `incomes`.
 - **CORS — métodos permitidos:** `CorsConfig` lista explícitamente los métodos HTTP: `GET, POST, PUT, PATCH, DELETE, OPTIONS`. Al añadir un endpoint con un método nuevo, verificar que esté en esta lista — su ausencia produce 403 en el DispatcherServlet sin ninguna traza en Spring Security (el filtro CORS de Spring MVC corre después del filter chain).
 - **Restricción de rol en sub-recursos:** Para endpoints dentro de `/restaurants/{id}/...` que requieren rol específico, usar `@PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")` en el método del controller en lugar de `requestMatchers` en `SecurityConfig`. Los `requestMatchers` en SecurityConfig solo cubren paths de nivel superior (sin sub-recursos de restaurante).
@@ -217,7 +224,8 @@ Enums existentes: `OrderStatus`, `OrderType`, `OrderSource`, `PaymentMethod`,
 | `DuplicateResourceException` | 409 | ✅ Implementada |
 | `AuthenticationException` (Spring Security) | 401 | ✅ Manejada en `GlobalExceptionHandler` |
 | `UnauthorizedException` (custom) | 401 | ⏳ Pendiente |
-| `ForbiddenException` | 403 | ⏳ Pendiente |
+| `ForbiddenException` | 403 | ✅ Implementada (jerarquía de roles, acceso a restaurante ajeno en el interceptor) |
+| `PaymentRequiredException` | 402 | ✅ Implementada (tenant sin pago al día → solo lectura) |
 
 **Formato de respuesta de error** (`GlobalExceptionHandler` → `ErrorResponse` record):
 ```json
@@ -301,7 +309,7 @@ Todos los módulos están implementados (entities + repos + DTOs + mappers + ser
 
 ## Reglas de negocio críticas
 
-1. **Multi-restaurante:** Siempre filtrar por `restaurant_id` — nunca devolver datos de todos los restaurantes sin filtro explícito
+1. **Multi-restaurante:** Siempre filtrar por `restaurant_id` — nunca devolver datos de todos los restaurantes sin filtro explícito. Esto incluye los ids que llegan en la ruta **y en el cuerpo** del request: validar pertenencia con `findOwned`/`TenantScopedLookup` (ver notas arquitectónicas)
 2. **Soft-delete:** Tablas con `is_active` nunca se borran físicamente — `entity.setActive(false); repo.save(entity)`
 3. **Stock:** Las órdenes nacen en `CONFIRMED` y los insumos se descuentan al crearse (`deductInventory` en `OrderServiceImpl.create()`). Si `currentStock < minimumStock`, `log.warn(...)` (no bloquear). El descuento usa un **modelo aditivo**: primero descuenta la receta base del ítem (`variant_id IS NULL`), y si el ítem tiene variante, descuenta también la receta específica de esa variante — ambas se acumulan. Si no existe receta base pero sí de variante, solo se descuenta la de variante (y viceversa).
 4. **Folio de orden:** `FolioGenerator.generateOrderFolio(restaurantId, date, sequence)` → `ORD-{id}-{yyyyMMdd}-{seq4}`. La secuencia se calcula con `countByFolioPrefix` (LIKE en el folio) — NO con COUNT por fecha para evitar problemas de zona horaria con MVCC. `OrderServiceImpl.create()` usa `Isolation.READ_COMMITTED` para evitar snapshots obsoletos en creaciones concurrentes.
@@ -329,7 +337,13 @@ Todos los módulos están implementados (entities + repos + DTOs + mappers + ser
 - `POST /login` — JWT + registra sesión en `sessions` con `expiresAt`
 - `POST /logout` — soft-delete de sesión activa (`permitAll`)
 - `GET  /me` — empleado autenticado (del `SecurityContext`)
-- `POST /refresh` — rota el token: invalida sesión actual, emite nuevo JWT con nueva sesión
+- `POST /refresh` — rota el token: invalida sesión actual, emite nuevo JWT con nueva sesión (401 si el empleado ya no está activo)
+
+### Superadmin (`/api/v1/superadmin`) — exige `ROLE_SUPERADMIN` salvo `auth/*`
+- `POST /auth/login` — `{ email, password, totpCode? }` → `{ token, name, email, totpEnrollmentRequired, totpSecret, otpauthUri }`; `token` es null mientras falte activar el TOTP (público)
+- `POST /auth/totp/enroll` — mismo body con el primer `totpCode`: activa el segundo factor y entrega el token (público)
+- `POST /auth/logout` — revoca la sesión del token (público, 204)
+- `GET /tenants`, `GET /metrics`, `POST /tenants/{id}/suspend|activate`, `GET /tenants/{id}/employees`, `POST /employees/{id}/impersonate`
 
 ### Geográfico
 - `GET/POST/PUT/DELETE /api/v1/countries`
@@ -340,6 +354,7 @@ Todos los módulos están implementados (entities + repos + DTOs + mappers + ser
 - `GET/POST/PUT/DELETE /api/v1/restaurants`
 
 ### Empleados
+> Crear/editar/cambiar estado requiere ADMIN, MANAGER o TENANT_ADMIN y respeta la jerarquía de roles (403 si no).
 - `GET/POST         /api/v1/restaurants/{restaurantId}/employees`
 - `GET/PUT          /api/v1/restaurants/{restaurantId}/employees/{id}`
 - `PUT              /api/v1/restaurants/{restaurantId}/employees/{id}/status`
@@ -483,6 +498,8 @@ Scripts en `src/main/resources/db/`:
 - `V12__sale_order_id.sql` — agrega `order_id BIGINT NULL UNIQUE` a `sales` con FK a `orders(id) ON DELETE SET NULL`
 - `V13__restaurant_timezone.sql` — agrega `timezone VARCHAR(50) NOT NULL DEFAULT 'America/Tijuana'` a `restaurants`
 - `V14__order_notes.sql` — agrega `notes TEXT NULL` a `orders` para notas o solicitudes especiales del cliente
+- `V15` … `V36` — conversión a SaaS (tenants, billing, superadmins, legales, metas de venta, etc.); ver `SAAS-TASKS.md` en la raíz del workspace
+- `V37__superadmin_security.sql` — columnas `totp_secret`, `totp_enabled`, `totp_last_step`, `failed_login_attempts`, `locked_until` en `superadmins` + tabla `superadmin_sessions` (auditoría 2026-12-15). Aplicado en local y RDS
 
 Para aplicar manualmente:
 ```bash
@@ -538,6 +555,9 @@ Los scripts SQL de `src/main/resources/db/` se ejecutan automáticamente al crea
 ---
 
 ## Lo que Claude NO debe hacer
+
+- ❌ Resolver con `findById` un id que viene del cliente (ruta o cuerpo) sin validar que pertenezca al restaurante de la ruta — usar `findOwned` / `TenantScopedLookup`
+- ❌ Tomar del cuerpo del request al empleado responsable de una operación — usar `lookup.authenticatedEmployee()`
 
 - ❌ Usar `ddl-auto=create` o `ddl-auto=update`
 - ❌ Exponer entidades JPA directamente en controllers

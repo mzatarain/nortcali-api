@@ -352,10 +352,29 @@ _(Todos los ítems de esta sección están resueltos)_
   - Aislamiento empleado↔restaurante de la Fase 0 queda **completo** — ya no quedan endpoints de
     negocio sin cobertura. Sigue pendiente el deploy a producción (decisión del usuario)
 
-- [ ] **Deuda descubierta — H2 2.4.x rompe todos los tests de integración** (2026-09-03)
+- [x] **Deuda descubierta — H2 2.4.x rompe todos los tests de integración** (2026-09-03) — **ya no aplica (verificado 2026-12-15):** la suite completa, incluidos todos los `*IntegrationTest` y `SaleServiceImplTest`, pasa (214/214)
   `SET SESSION time_zone='+00:00'` (emitido por Hibernate vía `hibernate.jdbc.time_zone=UTC`)
   ya no es válido en H2 `2.4.240`. Afecta a **todo** `@SpringBootTest` de integración, incluido
   `AuthIntegrationTest` — confirmado reproducible en `HEAD` limpio, sin relación con ningún
   cambio de esta sesión. Sugerencia: fijar `<h2.version>2.3.232</h2.version>` (ya está en el
   repositorio Maven local) o ajustar la URL de test. También hay 3 tests preexistentes con
   `UnnecessaryStubbingException` en `SaleServiceImplTest`, no relacionados entre sí ni con esto.
+
+- [x] **Auditoría de seguridad 2026-12-15 — CRITICAL, 4 HIGH y MEDIUM de superadmin** (todo en producción
+  el 2026-12-15; detalle y rollback en `SAAS-TASKS.md` → "Retomar aquí")
+  - `0c1e250` — **IDOR entre negocios** en 34 endpoints (clientes, repartidores, mesas, gastos, ingresos,
+    insumos, menú, modificadores): cada service valida el recurso con `findOwned(restaurantId, id)` (404).
+    `CrossTenantResourceAccessIntegrationTest`.
+  - `7abe6f4` — **4 HIGH**: `TenantScopedLookup` para ids del cuerpo (órdenes, combos, promociones, recetas,
+    modificadores de variante, menú, gastos, ingresos, ventas); responsable de caja/gastos/ingresos/ventas/
+    inventario desde el token (`employeeId`/`openedBy`/`closedBy` se ignoran, ya sin `@NotNull`);
+    `InventoryMovementService.registerAs` para el descuento interno por orden; `JwtAuthFilter` corta
+    empleados inactivos/bloqueados/borrados; `EmployeeServiceImpl` con jerarquía de roles y cierre de sesiones
+    al dar de baja o cambiar credenciales.
+  - `9b1b94c` — **MEDIUM superadmin**: `V37__superadmin_security.sql`, `TotpUtil` (RFC 6238, sin dependencias),
+    enrolamiento en el primer login (`POST /superadmin/auth/totp/enroll`), bloqueo por cuenta (5 fallos → 15 min),
+    `superadmin_sessions` + `POST /superadmin/auth/logout`. Tests: `TotpUtilTest` (vectores del RFC),
+    `SuperadminSecurityIntegrationTest`.
+  - [ ] Pendiente de la misma auditoría: verificación de email en el registro · usuario de BD con
+    privilegios mínimos en vez de `admin` · estado de suscripción en endpoints sin `{restaurantId}` ·
+    enumeración de cuentas y bloqueo por cuenta en el login de empleados · emails en logs INFO

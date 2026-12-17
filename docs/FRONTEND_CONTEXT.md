@@ -33,10 +33,12 @@ POST /api/v1/auth/login
 Content-Type: application/json
 
 {
-  "username": "admin",
+  "email": "admin@negocio.com",
   "password": "tu-contraseña"
 }
 ```
+
+El login es por **email** (desde la Fase 2 del plan SaaS); `username` sigue existiendo como dato interno.
 
 **Respuesta 200:**
 ```json
@@ -62,7 +64,7 @@ Authorization: Bearer eyJhbGciOiJIUzI1NiJ9...
 | Desarrollo | 24 horas |
 | Producción | 8 horas |
 
-El backend valida dos cosas en cada request: la firma del JWT **y** que la sesión exista en base de datos con `is_active = true`. Si haces logout, el token queda inválido aunque no haya expirado.
+El backend valida tres cosas en cada request: la firma del JWT, que la sesión exista en base de datos con `is_active = true` **y** que el empleado siga activo y sin bloqueo. Si haces logout, el token queda inválido aunque no haya expirado. Si al empleado lo dan de baja, lo bloquean o le cambian el email o la contraseña, sus sesiones se cierran: el siguiente request (incluido `/auth/refresh`) responde `401`.
 
 ### 2.4 Renovar el token (refresh)
 
@@ -100,6 +102,31 @@ Authorization: Bearer <token>
 ```
 
 Respuesta: `EmployeeResponse` (ver sección 4 — Empleados).
+
+### 2.7 Superadmin (panel interno)
+
+Auth separada de la de empleados (tabla `superadmins`, sesiones en `superadmin_sessions`). Exige un segundo factor TOTP (app de autenticación).
+
+```
+POST /api/v1/superadmin/auth/login
+{ "email": "...", "password": "...", "totpCode": "123456" }   // totpCode vacío solo en el primer acceso
+```
+
+```typescript
+interface SuperadminLoginResponse {
+  token: string | null;            // null mientras falte activar el segundo factor
+  name: string;
+  email: string;
+  totpEnrollmentRequired: boolean; // true en el primer acceso
+  totpSecret: string | null;       // clave base32 para registrar en la app
+  otpauthUri: string | null;       // "otpauth://totp/NortCali:..." (enlace o QR)
+}
+```
+
+- **Primer acceso:** `totpEnrollmentRequired: true` y sin token. Mostrar `totpSecret`/`otpauthUri`, pedir el primer código y llamar `POST /api/v1/superadmin/auth/totp/enroll` con `{ email, password, totpCode }` → misma respuesta, ya con token.
+- **Errores:** contraseña o código incorrecto → `401`; un código ya usado → `401`; 5 fallos seguidos → cuenta bloqueada 15 min (`422` con el tiempo restante).
+- **Logout:** `POST /api/v1/superadmin/auth/logout` con el token → `204`; el token deja de valer aunque no haya expirado.
+- El token de superadmin solo sirve para `/api/v1/superadmin/**` y no tiene refresh.
 
 ---
 
@@ -281,6 +308,8 @@ interface RestaurantResponse {
 ---
 
 ### Empleados
+
+> **Jerarquía de roles (auditoría 2026-12-15):** `ADMIN` = `TENANT_ADMIN` > `MANAGER` > `CASHIER`/`WAITER`/`KITCHEN`/`DELIVERY`. Nadie puede asignar un rol por encima del suyo ni editar, desactivar o degradar a un empleado de mayor rango. Cambiar el email o la contraseña de **otro** empleado requiere ser dueño o tener un rango estrictamente mayor (un MANAGER puede restablecer a un cajero, no a otro MANAGER). Si se viola, el backend responde `403` — mostrar el mensaje con `extractApiError`. Dar de baja a un empleado o cambiarle email/contraseña cierra sus sesiones abiertas.
 
 ```
 GET  /api/v1/restaurants/{restaurantId}/employees
@@ -539,7 +568,7 @@ POST /api/v1/supplies/{supplyId}/movements
 interface InventoryMovementRequest {
   movementType: MovementType;   // requerido
   quantity: string;             // requerido, > 0
-  employeeId: number;           // requerido
+  employeeId?: number;           // ignorado — el backend usa el empleado del token (auditoría 2026-12-15); se puede omitir
 }
 
 interface InventoryMovementResponse {
@@ -648,7 +677,7 @@ interface OrderItemRequest {
 interface OrderRequest {
   orderType: OrderType;                   // requerido
   source: OrderSource;                    // requerido
-  employeeId: number;                     // requerido
+  employeeId?: number;                     // ignorado — el backend usa el empleado del token; se puede omitir
   customerId?: number;
   driverId?: number;                      // requerido si orderType = "delivery"
   paymentMethod?: PaymentMethod;
@@ -657,7 +686,7 @@ interface OrderRequest {
 
 interface OrderStatusUpdateRequest {
   toStatus: OrderStatus;   // requerido
-  employeeId: number;      // requerido
+  employeeId?: number;      // ignorado — el backend usa el empleado del token; se puede omitir
 }
 
 interface PaymentRequest {
@@ -766,7 +795,7 @@ interface ExpenseRequest {
   amount: string;        // requerido, > 0
   expenseDate: string;   // requerido: "YYYY-MM-DD"
   categoryId: number;    // requerido
-  employeeId: number;    // requerido
+  employeeId?: number;    // ignorado — el backend usa el empleado del token (auditoría 2026-12-15); se puede omitir
   isPaid?: boolean;      // opcional — default false
   isActive?: boolean;
 }
@@ -824,7 +853,7 @@ interface IncomeRequest {
   incomeDate: string;      // requerido: "YYYY-MM-DD"
   paymentMethod?: PaymentMethod;
   categoryId: number;      // requerido
-  employeeId: number;      // requerido
+  employeeId?: number;      // ignorado — el backend usa el empleado del token (auditoría 2026-12-15); se puede omitir
   isActive?: boolean;
 }
 
@@ -864,7 +893,7 @@ interface SaleItemRequest {
 interface SaleRequest {
   sourceId: number;              // requerido — id de SalesSource
   saleDate: string;              // requerido: "YYYY-MM-DD"
-  employeeId: number;            // requerido
+  employeeId?: number;            // ignorado — el backend usa el empleado del token (auditoría 2026-12-15); se puede omitir
   paymentMethod?: PaymentMethod; // opcional
   notes?: string;                // opcional
   items: SaleItemRequest[];      // requerido, mínimo 1
@@ -1107,7 +1136,7 @@ GET  /api/v1/restaurants/{restaurantId}/cash-sessions/current
 ```typescript
 interface OpenCashSessionRequest {
   openingAmount: string;   // requerido, >= 0
-  openedBy: number;        // requerido — id del empleado
+  openedBy?: number;        // ignorado — el backend usa el empleado del token (auditoría 2026-12-15); se puede omitir
 }
 
 interface CashSessionItemCountRequest {
@@ -1116,7 +1145,7 @@ interface CashSessionItemCountRequest {
 }
 
 interface CloseCashSessionRequest {
-  closedBy: number;                                 // requerido — id del empleado
+  closedBy?: number;                                 // ignorado — el backend usa el empleado del token (auditoría 2026-12-15); se puede omitir
   countedAmounts: CashSessionItemCountRequest[];    // requerido, mínimo 1 por método
 }
 

@@ -7,6 +7,12 @@
 > Los endpoints marcados con 🔒 requieren autenticación.  
 > Los marcados con 👑 requieren rol `ADMIN`.  
 > Los marcados con 🏢 requieren rol `ADMIN` o `MANAGER`.
+>
+> **Cambios de seguridad 2026-12-15** (aplican a todos los ejemplos de abajo):
+> - `employeeId`, `openedBy` y `closedBy` en los cuerpos de gastos, ingresos, ventas, movimientos de inventario y caja **se ignoran**: el backend registra como responsable al empleado del token. Pueden omitirse.
+> - Todo id que va en el cuerpo (`customerId`, `driverId`, `menuItemId`, `variantId`, `modifierId`, `supplyId`, `categoryId`) debe pertenecer al restaurante de la ruta; si es de otro, la respuesta es `404`.
+> - Gestión de empleados: jerarquía `ADMIN` = `TENANT_ADMIN` > `MANAGER` > resto; las violaciones responden `403`.
+> - Superadmin: login con código TOTP, activación en el primer acceso y logout real — ver `FRONTEND_CONTEXT.md` §2.7.
 
 ---
 
