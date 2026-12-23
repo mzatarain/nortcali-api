@@ -1,5 +1,6 @@
 package com.nortcali.api.controller;
 
+import com.nortcali.api.config.LoginAttemptTracker;
 import com.nortcali.api.config.LoginRateLimiter;
 import com.nortcali.api.dto.request.ForgotPasswordRequest;
 import com.nortcali.api.dto.request.LoginRequest;
@@ -15,6 +16,7 @@ import com.nortcali.api.mapper.EmployeeMapper;
 import com.nortcali.api.repository.EmployeeRepository;
 import com.nortcali.api.repository.SessionRepository;
 import com.nortcali.api.security.JwtUtil;
+import com.nortcali.api.service.EmailService;
 import com.nortcali.api.service.PasswordResetService;
 import com.nortcali.api.service.RegistrationService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -28,6 +30,8 @@ import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
 import java.util.HexFormat;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
@@ -45,6 +49,8 @@ public class AuthController {
     private final LoginRateLimiter loginRateLimiter;
     private final RegistrationService registrationService;
     private final PasswordResetService passwordResetService;
+    private final LoginAttemptTracker loginAttemptTracker;
+    private final EmailService emailService;
 
     public AuthController(AuthenticationManager authManager,
                           JwtUtil jwtUtil,
@@ -53,7 +59,9 @@ public class AuthController {
                           EmployeeMapper employeeMapper,
                           LoginRateLimiter loginRateLimiter,
                           RegistrationService registrationService,
-                          PasswordResetService passwordResetService) {
+                          PasswordResetService passwordResetService,
+                          LoginAttemptTracker loginAttemptTracker,
+                          EmailService emailService) {
         this.authManager = authManager;
         this.jwtUtil = jwtUtil;
         this.sessionRepo = sessionRepo;
@@ -62,6 +70,8 @@ public class AuthController {
         this.loginRateLimiter = loginRateLimiter;
         this.registrationService = registrationService;
         this.passwordResetService = passwordResetService;
+        this.loginAttemptTracker = loginAttemptTracker;
+        this.emailService = emailService;
     }
 
     @PostMapping("/login")
@@ -71,9 +81,27 @@ public class AuthController {
             throw new BusinessRuleException("Demasiados intentos de inicio de sesión. Intenta de nuevo en un minuto.");
         }
 
-        authManager.authenticate(
-                new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword())
-        );
+        // Bloqueo por cuenta (auditoría 2026-12-15): aplica igual a emails que no existen, así el
+        // mensaje no revela qué cuentas hay.
+        if (loginAttemptTracker.isLocked(request.getEmail())) {
+            throw new BusinessRuleException("Demasiados intentos fallidos para esta cuenta. Intenta de nuevo en "
+                    + loginAttemptTracker.getLockMinutes() + " minutos.");
+        }
+
+        try {
+            authManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword())
+            );
+        } catch (AuthenticationException e) {
+            if (loginAttemptTracker.recordFailure(request.getEmail())) {
+                notifyAccountLocked(request.getEmail());
+            }
+            // Mismo mensaje para contraseña errónea, email inexistente y cuenta desactivada o
+            // bloqueada: Spring revisa disabled/locked antes que la contraseña y su mensaje
+            // ("User is disabled") revelaba esas cuentas sin conocer la clave.
+            throw new BadCredentialsException("Credenciales inválidas");
+        }
+        loginAttemptTracker.reset(request.getEmail());
 
         var employee = employeeRepo.findByEmail(request.getEmail())
                 .orElseThrow(() -> new ResourceNotFoundException("Employee with email: " + request.getEmail()));
@@ -93,7 +121,7 @@ public class AuthController {
                 .plusSeconds(jwtUtil.getExpiration() / 1000));
         sessionRepo.save(session);
 
-        log.info("Login exitoso para '{}'", request.getEmail());
+        log.info("Login exitoso del empleado {}", employee.getId());
         return ResponseEntity.ok(new LoginResponse(token, employee.getUsername(), employee.getRole()));
     }
 
@@ -125,7 +153,7 @@ public class AuthController {
                 .plusSeconds(jwtUtil.getExpiration() / 1000));
         sessionRepo.save(session);
 
-        log.info("Registro exitoso: nuevo negocio con admin '{}'", employee.getEmail());
+        log.info("Registro exitoso: nuevo negocio con admin {}", employee.getId());
         return ResponseEntity.ok(new LoginResponse(token, employee.getUsername(), employee.getRole()));
     }
 
@@ -138,7 +166,7 @@ public class AuthController {
             sessionRepo.findByTokenAndIsActiveTrue(sha256Hex(token)).ifPresent(s -> {
                 s.setActive(false);
                 sessionRepo.save(s);
-                log.info("Sesión invalidada para '{}'", s.getEmployee().getUsername());
+                log.info("Sesión invalidada del empleado {}", s.getEmployee().getId());
             });
         }
         SecurityContextHolder.clearContext();
@@ -206,7 +234,7 @@ public class AuthController {
                 .plusSeconds(jwtUtil.getExpiration() / 1000));
         sessionRepo.save(newSession);
 
-        log.info("Token renovado para '{}'", email);
+        log.info("Token renovado del empleado {}", employee.getId());
         return ResponseEntity.ok(new LoginResponse(newToken, employee.getUsername(), employee.getRole()));
     }
 
@@ -225,6 +253,15 @@ public class AuthController {
      * sin tenantId y RestaurantAccessInterceptor rechazará cualquier acceso con restaurantId en
      * el path (igual que ya rechaza hoy la pertenencia a restaurante).
      */
+    /** Avisa al dueño de la cuenta que se bloqueó por intentos fallidos (solo si la cuenta existe). */
+    private void notifyAccountLocked(String email) {
+        employeeRepo.findByEmail(email).ifPresent(emp -> {
+            log.warn("Login del empleado {} bloqueado {} min por intentos fallidos",
+                    emp.getId(), loginAttemptTracker.getLockMinutes());
+            emailService.sendAccountLocked(emp.getEmail(), emp.getFirstName(), loginAttemptTracker.getLockMinutes());
+        });
+    }
+
     private static Long resolveTenantId(Employee employee) {
         return employee.getRestaurant().stream()
                 .findFirst()

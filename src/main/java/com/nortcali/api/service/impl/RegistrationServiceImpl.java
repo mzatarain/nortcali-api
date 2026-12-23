@@ -158,7 +158,7 @@ public class RegistrationServiceImpl implements RegistrationService {
         recordLegalAcceptance(tenant, employee, ipAddress, userAgent);
 
         log.info("Nuevo tenant '{}' registrado (id={}, restaurante={}, admin={})",
-                tenant.getName(), tenant.getId(), restaurant.getId(), employee.getEmail());
+                tenant.getName(), tenant.getId(), restaurant.getId(), employee.getId());
         emailService.sendWelcomeEmail(employee.getEmail(), employee.getFirstName(), tenant.getName());
         return employee;
     }

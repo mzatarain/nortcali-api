@@ -7,6 +7,7 @@ import com.nortcali.api.entity.enums.TenantStatus;
 import com.nortcali.api.exception.ForbiddenException;
 import com.nortcali.api.exception.PaymentRequiredException;
 import com.nortcali.api.repository.EmployeeRepository;
+import com.nortcali.api.repository.TenantRepository;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.core.Authentication;
@@ -40,15 +41,18 @@ import java.util.Map;
 public class RestaurantAccessInterceptor implements HandlerInterceptor {
 
     private final EmployeeRepository employeeRepo;
+    private final TenantRepository tenantRepo;
 
-    public RestaurantAccessInterceptor(EmployeeRepository employeeRepo) {
+    public RestaurantAccessInterceptor(EmployeeRepository employeeRepo, TenantRepository tenantRepo) {
         this.employeeRepo = employeeRepo;
+        this.tenantRepo = tenantRepo;
     }
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
         Long restaurantId = extractRestaurantId(request);
         if (restaurantId == null) {
+            checkTenantStatusWithoutRestaurant(request);
             return true;
         }
 
@@ -127,6 +131,34 @@ public class RestaurantAccessInterceptor implements HandlerInterceptor {
                             ? "Completa la configuración de tu método de pago para activar tu prueba gratuita."
                             : "El pago de la suscripción está pendiente. Solo se permite consulta hasta regularizar el pago.");
         }
+    }
+
+    /**
+     * Auditoría 2026-12-15 (LOW): las rutas sin {restaurantId} (POST /restaurants, /units,
+     * /sales-sources…) no pasaban por {@link #checkTenantStatus}: un tenant suspendido, en
+     * past_due o en trial sin tarjeta podía crear restaurantes, unidades y fuentes de venta.
+     * Aquí el tenant sale del JWT (atributo {@code tenantId} de JwtAuthFilter).
+     *
+     * Solo se revisan métodos de escritura: las lecturas de catálogos sin restaurante (lista de
+     * restaurantes, unidades, países) las usa el panel para arrancar la sesión y mostrar la
+     * pantalla de facturación, y no exponen nada que el tenant no pueda ver ya. Quedan fuera
+     * {@code /auth/**} (logout, refresh), {@code /billing/**} (el tenant debe poder pagar para
+     * desbloquearse) y {@code /superadmin/**} (su token no trae tenantId).
+     */
+    private void checkTenantStatusWithoutRestaurant(HttpServletRequest request) {
+        if ("GET".equalsIgnoreCase(request.getMethod()) || "HEAD".equalsIgnoreCase(request.getMethod())
+                || "OPTIONS".equalsIgnoreCase(request.getMethod())) {
+            return;
+        }
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        if (path.startsWith("/api/v1/auth/") || path.startsWith("/api/v1/billing/")
+                || path.startsWith("/api/v1/superadmin/")) {
+            return;
+        }
+        if (!(request.getAttribute("tenantId") instanceof Long tenantId)) {
+            return;
+        }
+        tenantRepo.findById(tenantId).ifPresent(tenant -> checkTenantStatus(tenant, request.getMethod()));
     }
 
     @SuppressWarnings("unchecked")

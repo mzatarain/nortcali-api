@@ -1,11 +1,13 @@
 package com.nortcali.api.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nortcali.api.config.LoginAttemptTracker;
 import com.nortcali.api.dto.request.LoginRequest;
 import com.nortcali.api.entity.Employee;
 import com.nortcali.api.entity.Session;
 import com.nortcali.api.repository.EmployeeRepository;
 import com.nortcali.api.repository.SessionRepository;
+import com.nortcali.api.service.EmailService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -51,15 +53,35 @@ class AuthIntegrationTest {
 
     @MockitoBean EmployeeRepository employeeRepo;
     @MockitoBean SessionRepository sessionRepo;
+    @MockitoBean EmailService emailService;
+    @Autowired LoginAttemptTracker loginAttemptTracker;
 
     // USERNAME: campo interno del empleado, ya no usado para login (Fase 2) — se conserva
     // para poblar Employee.username. EMAIL es el identificador de login.
     private static final String USERNAME = "admin";
     private static final String EMAIL = "admin@nortcali.com";
     private static final String PASSWORD = "Secure#2026";
+    private static final String DISABLED_EMAIL = "baja@nortcali.com";
 
     @BeforeEach
     void setUp() {
+        // El contexto de Spring (y el tracker en memoria) se comparte entre tests
+        loginAttemptTracker.reset(EMAIL);
+        loginAttemptTracker.reset(DISABLED_EMAIL);
+        loginAttemptTracker.reset("noexiste@nortcali.com");
+
+        Employee disabled = new Employee();
+        disabled.setUsername("baja");
+        disabled.setEmail(DISABLED_EMAIL);
+        disabled.setPassword(passwordEncoder.encode(PASSWORD));
+        disabled.setFirstName("Ana");
+        disabled.setLastName("Baja");
+        disabled.setRole("CASHIER");
+        disabled.setStatus("INACTIVE");
+        disabled.setLocked(false);
+        disabled.setHireDate(LocalDate.of(2024, 1, 15));
+        when(employeeRepo.findByEmail(DISABLED_EMAIL)).thenReturn(Optional.of(disabled));
+
         Employee employee = new Employee();
         employee.setUsername(USERNAME);
         employee.setEmail(EMAIL);
@@ -253,6 +275,87 @@ class AuthIntegrationTest {
     }
 
     // ── helpers ────────────────────────────────────────────────────────────────
+
+    // ── Auditoría 2026-12-15: sin enumeración y con bloqueo por cuenta ────────
+
+    @Test
+    void login_cuentaDesactivada_respondeIgualQueContraseñaIncorrecta() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(loginBody(DISABLED_EMAIL, "cualquiera#2026"))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Credenciales inválidas"));
+
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(loginBody(EMAIL, "wrongpassword"))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Credenciales inválidas"));
+
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(loginBody("noexiste@nortcali.com", PASSWORD))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Credenciales inválidas"));
+    }
+
+    @Test
+    void login_diezFallos_bloqueaLaCuentaAunConContraseñaCorrectaYAvisaPorCorreo() throws Exception {
+        for (int i = 0; i < 10; i++) {
+            mockMvc.perform(post("/api/v1/auth/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(toJson(loginBody(EMAIL, "wrongpassword"))))
+                    .andExpect(status().isUnauthorized());
+        }
+
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(loginBody(EMAIL, PASSWORD))))
+                .andExpect(status().is4xxClientError())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("Demasiados intentos")));
+
+        org.mockito.Mockito.verify(emailService, org.mockito.Mockito.times(1))
+                .sendAccountLocked(org.mockito.ArgumentMatchers.eq(EMAIL), org.mockito.ArgumentMatchers.eq("Carlos"),
+                        org.mockito.ArgumentMatchers.anyLong());
+    }
+
+    @Test
+    void login_emailInexistenteBloqueado_respondeIgualSinMandarCorreo() throws Exception {
+        for (int i = 0; i < 10; i++) {
+            mockMvc.perform(post("/api/v1/auth/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(toJson(loginBody("noexiste@nortcali.com", PASSWORD))))
+                    .andExpect(status().isUnauthorized());
+        }
+
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(loginBody("noexiste@nortcali.com", PASSWORD))))
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("Demasiados intentos")));
+
+        org.mockito.Mockito.verifyNoInteractions(emailService);
+    }
+
+    @Test
+    void login_exitoso_reiniciaElContador() throws Exception {
+        for (int i = 0; i < 9; i++) {
+            mockMvc.perform(post("/api/v1/auth/login")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(toJson(loginBody(EMAIL, "wrongpassword"))));
+        }
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(loginBody(EMAIL, PASSWORD))))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(loginBody(EMAIL, "wrongpassword"))))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(loginBody(EMAIL, PASSWORD))))
+                .andExpect(status().isOk());
+    }
 
     private LoginRequest loginBody(String email, String password) {
         LoginRequest req = new LoginRequest();

@@ -7,6 +7,7 @@ import com.nortcali.api.entity.enums.TenantStatus;
 import com.nortcali.api.exception.ForbiddenException;
 import com.nortcali.api.exception.PaymentRequiredException;
 import com.nortcali.api.repository.EmployeeRepository;
+import com.nortcali.api.repository.TenantRepository;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -36,6 +37,7 @@ import static org.mockito.Mockito.when;
 class RestaurantAccessInterceptorTest {
 
     @Mock EmployeeRepository employeeRepo;
+    @Mock TenantRepository tenantRepo;
     @InjectMocks RestaurantAccessInterceptor interceptor;
 
     private static final Long OWN_RESTAURANT_ID = 1L;
@@ -301,6 +303,83 @@ class RestaurantAccessInterceptorTest {
 
         assertThatThrownBy(() -> interceptor.preHandle(request, response, new Object()))
                 .isInstanceOf(ForbiddenException.class);
+    }
+
+    // ── Rutas sin {restaurantId} (auditoría 2026-12-15, LOW) ─────────────────
+
+    @Test
+    void sinRestaurantId_postConTenantPastDue_lanzaPaymentRequired() {
+        withTenant(TenantStatus.PAST_DUE, "sub_1");
+        MockHttpServletRequest request = requestWithoutRestaurant("POST", "/api/v1/restaurants");
+
+        assertThatThrownBy(() -> interceptor.preHandle(request, new MockHttpServletResponse(), new Object()))
+                .isInstanceOf(PaymentRequiredException.class);
+    }
+
+    @Test
+    void sinRestaurantId_postConTrialSinTarjeta_lanzaPaymentRequired() {
+        withTenant(TenantStatus.TRIAL, null);
+        MockHttpServletRequest request = requestWithoutRestaurant("POST", "/api/v1/units");
+
+        assertThatThrownBy(() -> interceptor.preHandle(request, new MockHttpServletResponse(), new Object()))
+                .isInstanceOf(PaymentRequiredException.class);
+    }
+
+    @Test
+    void sinRestaurantId_putConTenantSuspendido_lanzaForbidden() {
+        withTenant(TenantStatus.SUSPENDED, "sub_1");
+        MockHttpServletRequest request = requestWithoutRestaurant("PUT", "/api/v1/orders/5/status");
+
+        assertThatThrownBy(() -> interceptor.preHandle(request, new MockHttpServletResponse(), new Object()))
+                .isInstanceOf(ForbiddenException.class);
+    }
+
+    @Test
+    void sinRestaurantId_postConTenantActivo_dejaPasar() {
+        withTenant(TenantStatus.ACTIVE, "sub_1");
+        MockHttpServletRequest request = requestWithoutRestaurant("POST", "/api/v1/sales-sources");
+
+        assertThat(interceptor.preHandle(request, new MockHttpServletResponse(), new Object())).isTrue();
+    }
+
+    /** Las lecturas sin restaurante no se bloquean: el panel las usa para arrancar la sesión. */
+    @Test
+    void sinRestaurantId_getConTenantSuspendido_dejaPasarSinConsultarTenant() {
+        MockHttpServletRequest request = requestWithoutRestaurant("GET", "/api/v1/restaurants");
+
+        assertThat(interceptor.preHandle(request, new MockHttpServletResponse(), new Object())).isTrue();
+        org.mockito.Mockito.verifyNoInteractions(tenantRepo);
+    }
+
+    /** El tenant en past_due debe poder pagar para desbloquearse. */
+    @Test
+    void sinRestaurantId_postABillingConPastDue_dejaPasar() {
+        MockHttpServletRequest request = requestWithoutRestaurant("POST", "/api/v1/billing/checkout-session");
+
+        assertThat(interceptor.preHandle(request, new MockHttpServletResponse(), new Object())).isTrue();
+        org.mockito.Mockito.verifyNoInteractions(tenantRepo);
+    }
+
+    @Test
+    void sinRestaurantId_postALogoutConSuspendido_dejaPasar() {
+        MockHttpServletRequest request = requestWithoutRestaurant("POST", "/api/v1/auth/logout");
+
+        assertThat(interceptor.preHandle(request, new MockHttpServletResponse(), new Object())).isTrue();
+        org.mockito.Mockito.verifyNoInteractions(tenantRepo);
+    }
+
+    private void withTenant(TenantStatus status, String stripeSubscriptionId) {
+        Tenant tenant = new Tenant();
+        tenant.setId(OWN_TENANT_ID);
+        tenant.setStatus(status);
+        tenant.setStripeSubscriptionId(stripeSubscriptionId);
+        when(tenantRepo.findById(OWN_TENANT_ID)).thenReturn(Optional.of(tenant));
+    }
+
+    private MockHttpServletRequest requestWithoutRestaurant(String method, String uri) {
+        MockHttpServletRequest request = new MockHttpServletRequest(method, uri);
+        request.setAttribute("tenantId", OWN_TENANT_ID);
+        return request;
     }
 
     private void authenticateAs(String email) {

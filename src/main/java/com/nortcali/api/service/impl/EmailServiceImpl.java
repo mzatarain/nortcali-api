@@ -1,5 +1,7 @@
 package com.nortcali.api.service.impl;
 
+import com.nortcali.api.util.LogMasks;
+
 import com.nortcali.api.service.EmailService;
 import jakarta.mail.internet.MimeMessage;
 import lombok.extern.slf4j.Slf4j;
@@ -92,6 +94,14 @@ public class EmailServiceImpl implements EmailService {
         send(toEmail, "Recupera tu contraseña — NortCali", "email/password-reset", ctx);
     }
 
+    @Override
+    public void sendAccountLocked(String toEmail, String employeeName, long lockMinutes) {
+        Context ctx = baseContext();
+        ctx.setVariable("employeeName", employeeName);
+        ctx.setVariable("lockMinutes", lockMinutes);
+        send(toEmail, "Bloqueamos temporalmente tu acceso — NortCali", "email/account-locked", ctx);
+    }
+
     private Context baseContext() {
         Context ctx = new Context();
         ctx.setVariable("frontendUrl", frontendUrl);
@@ -120,7 +130,7 @@ public class EmailServiceImpl implements EmailService {
 
     private void send(String to, String subject, String template, Context context) {
         if (!enabled) {
-            log.info("email.enabled=false — se omite envío de '{}' a {}", template, to);
+            log.info("email.enabled=false — se omite envío de '{}' a {}", template, LogMasks.email(to));
             return;
         }
         try {
@@ -133,7 +143,7 @@ public class EmailServiceImpl implements EmailService {
             helper.setText(html, true);
             mailSender.send(message);
         } catch (Exception e) {
-            log.error("Error enviando email '{}' a {}: {}", template, to, e.getMessage(), e);
+            log.error("Error enviando email '{}' a {}: {}", template, LogMasks.email(to), e.getMessage(), e);
         }
     }
 }

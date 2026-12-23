@@ -25,4 +25,7 @@ public interface EmailService {
 
     /** Recuperación de contraseña: enlace de un solo uso, expira en 1 hora (ver {@code PasswordResetServiceImpl}). */
     void sendPasswordReset(String toEmail, String employeeName, String resetLink);
+
+    /** Auditoría 2026-12-15: aviso al dueño de la cuenta cuando el login se bloquea por intentos fallidos. */
+    void sendAccountLocked(String toEmail, String employeeName, long lockMinutes);
 }

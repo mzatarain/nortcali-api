@@ -66,7 +66,7 @@ public class PasswordResetServiceImpl implements PasswordResetService {
 
             String resetLink = frontendUrl + "/reset-password?token=" + rawToken;
             emailService.sendPasswordReset(employee.getEmail(), employee.getFirstName(), resetLink);
-            log.info("Link de recuperación generado para '{}'", employee.getEmail());
+            log.info("Link de recuperación generado para el empleado {}", employee.getId());
         });
         // Si el email no existe, no se hace nada — la respuesta al llamador es la misma en
         // ambos casos (ver AuthController), para no filtrar qué correos están registrados.
@@ -89,7 +89,7 @@ public class PasswordResetServiceImpl implements PasswordResetService {
         sessionRepo.findByEmployeeIdAndIsActiveTrue(employee.getId())
                 .forEach(s -> s.setActive(false));
 
-        log.info("Contraseña restablecida para '{}'", employee.getEmail());
+        log.info("Contraseña restablecida para el empleado {}", employee.getId());
     }
 
     private static String generateRawToken() {

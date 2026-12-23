@@ -1,5 +1,7 @@
 package com.nortcali.api.config;
 
+import com.nortcali.api.util.LogMasks;
+
 import com.nortcali.api.entity.Superadmin;
 import com.nortcali.api.repository.SuperadminRepository;
 import lombok.extern.slf4j.Slf4j;
@@ -56,6 +58,6 @@ public class SuperadminSeeder implements CommandLineRunner {
         superadmin.setPassword(passwordEncoder.encode(bootstrapPassword));
         superadmin.setName(bootstrapName);
         superadminRepo.save(superadmin);
-        log.info("Superadmin inicial creado para '{}'", bootstrapEmail);
+        log.info("Superadmin inicial creado para '{}'", LogMasks.email(bootstrapEmail));
     }
 }

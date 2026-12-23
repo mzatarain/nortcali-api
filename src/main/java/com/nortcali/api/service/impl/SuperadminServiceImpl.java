@@ -113,7 +113,7 @@ public class SuperadminServiceImpl implements SuperadminService {
                 superadmin.setTotpSecret(TotpUtil.generateSecret());
                 superadminRepo.save(superadmin);
             }
-            log.info("Superadmin '{}' debe activar el segundo factor", superadmin.getEmail());
+            log.info("Superadmin {} debe activar el segundo factor", superadmin.getId());
             return SuperadminLoginResponse.enrollment(superadmin.getName(), superadmin.getEmail(),
                     superadmin.getTotpSecret(),
                     TotpUtil.otpauthUri(TOTP_ISSUER, superadmin.getEmail(), superadmin.getTotpSecret()));
@@ -135,7 +135,7 @@ public class SuperadminServiceImpl implements SuperadminService {
         }
         requireValidCode(superadmin, request.getTotpCode());
         superadmin.setTotpEnabled(true);
-        log.info("Segundo factor activado para el superadmin '{}'", superadmin.getEmail());
+        log.info("Segundo factor activado para el superadmin {}", superadmin.getId());
         return openSession(superadmin, ipAddress);
     }
 
@@ -183,8 +183,8 @@ public class SuperadminServiceImpl implements SuperadminService {
         if (attempts >= MAX_FAILED_ATTEMPTS) {
             superadmin.setLockedUntil(LocalDateTime.now().plusMinutes(LOCK_MINUTES));
             superadmin.setFailedLoginAttempts(0);
-            log.warn("Superadmin '{}' bloqueado {} min tras {} intentos fallidos",
-                    superadmin.getEmail(), LOCK_MINUTES, MAX_FAILED_ATTEMPTS);
+            log.warn("Superadmin {} bloqueado {} min tras {} intentos fallidos",
+                    superadmin.getId(), LOCK_MINUTES, MAX_FAILED_ATTEMPTS);
         } else {
             superadmin.setFailedLoginAttempts(attempts);
         }
@@ -205,7 +205,7 @@ public class SuperadminServiceImpl implements SuperadminService {
         session.setExpiresAt(LocalDateTime.now().plusSeconds(jwtUtil.getSuperadminExpiration() / 1000));
         superadminSessionRepo.save(session);
 
-        log.info("Login de superadmin exitoso para '{}'", superadmin.getEmail());
+        log.info("Login de superadmin exitoso: {}", superadmin.getId());
         return SuperadminLoginResponse.authenticated(token, superadmin.getName(), superadmin.getEmail());
     }
 
@@ -340,7 +340,7 @@ public class SuperadminServiceImpl implements SuperadminService {
         audit.setIpAddress(ipAddress);
         auditRepo.save(audit);
 
-        log.info("Superadmin '{}' impersonó al empleado '{}' (tenant {})", superadminEmail, employee.getEmail(), tenantId);
+        log.info("Superadmin {} impersonó al empleado {} (tenant {})", superadmin.getId(), employee.getId(), tenantId);
         return new LoginResponse(token, employee.getUsername(), employee.getRole());
     }
 
