@@ -71,10 +71,12 @@ public class EmailServiceImpl implements EmailService {
     }
 
     @Override
-    public void sendTrialEndingSoon(String toEmail, String tenantName, LocalDateTime trialEndsAt) {
+    public void sendTrialEndingSoon(String toEmail, String tenantName, LocalDateTime trialEndsAt,
+                                    boolean cancelAtPeriodEnd) {
         Context ctx = baseContext();
         ctx.setVariable("tenantName", tenantName);
         ctx.setVariable("trialEndsAt", formatDate(trialEndsAt));
+        ctx.setVariable("cancelAtPeriodEnd", cancelAtPeriodEnd);
         send(toEmail, "Tu prueba gratuita termina pronto — NortCali", "email/trial-ending", ctx);
     }
 

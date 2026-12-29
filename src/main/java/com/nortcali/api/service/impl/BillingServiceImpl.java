@@ -292,7 +292,10 @@ public class BillingServiceImpl implements BillingService {
                         log.warn("trial_will_end: tenant {} sin ningún empleado con email para notificar", tenant.getId());
                         return;
                     }
-                    emailService.sendTrialEndingSoon(email, tenant.getName(), tenant.getTrialEndsAt());
+                    // Una suscripción cancelada durante la prueba no genera cobro: el correo no
+                    // debe anunciarlo (bug visto con el tenant 10, 2026-12-26).
+                    boolean cancelAtPeriodEnd = Boolean.TRUE.equals(subscription.getCancelAtPeriodEnd());
+                    emailService.sendTrialEndingSoon(email, tenant.getName(), tenant.getTrialEndsAt(), cancelAtPeriodEnd);
                 },
                 () -> log.warn("trial_will_end: ningún tenant con stripe_customer_id={}", subscription.getCustomer()));
     }

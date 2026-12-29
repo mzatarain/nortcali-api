@@ -1,5 +1,7 @@
 package com.nortcali.api.service.impl;
 
+import com.nortcali.api.entity.Employee;
+import com.nortcali.api.entity.Restaurant;
 import com.nortcali.api.entity.Tenant;
 import com.nortcali.api.entity.enums.TenantStatus;
 import com.nortcali.api.repository.EmployeeRepository;
@@ -15,11 +17,13 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -144,6 +148,45 @@ class BillingServiceImplWebhookTest {
                    "customer_email":"admin@example.com","billing_reason":"%s",
                    "amount_paid":%d,"hosted_invoice_url":"https://invoice.stripe.com/i/test"}}}
                 """.formatted(CUSTOMER, billingReason, amountPaid));
+    }
+
+    @Test
+    void trialWillEnd_suscripcionVigente_enviaCorreoConCobro() throws Exception {
+        givenTenantWithAdmin();
+
+        sendTrialWillEndEvent(false);
+
+        verify(emailService).sendTrialEndingSoon(eq("admin@example.com"), eq("Tenant de prueba"), any(), eq(false));
+    }
+
+    @Test
+    void trialWillEnd_suscripcionCanceladaEnLaPrueba_enviaCorreoSinCobro() throws Exception {
+        // Bug 2026-12-26: el tenant 10 canceló durante la prueba y el correo le anunciaba el cobro.
+        givenTenantWithAdmin();
+
+        sendTrialWillEndEvent(true);
+
+        verify(emailService).sendTrialEndingSoon(eq("admin@example.com"), eq("Tenant de prueba"), any(), eq(true));
+    }
+
+    private void givenTenantWithAdmin() {
+        Restaurant restaurant = new Restaurant();
+        restaurant.setId(100L);
+        Employee admin = new Employee();
+        admin.setRole("TENANT_ADMIN");
+        admin.setEmail("admin@example.com");
+        when(tenantRepo.findByStripeCustomerId(CUSTOMER)).thenReturn(Optional.of(tenant));
+        when(restaurantRepo.findByTenantId(10L)).thenReturn(List.of(restaurant));
+        when(employeeRepo.findByRestaurantsId(100L)).thenReturn(List.of(admin));
+    }
+
+    private void sendTrialWillEndEvent(boolean cancelAtPeriodEnd) throws Exception {
+        sendSigned("""
+                {"id":"evt_test_twe","object":"event","api_version":"2025-03-31.basil",
+                 "type":"customer.subscription.trial_will_end","created":1797320220,"livemode":false,
+                 "data":{"object":{"id":"sub_TEST","object":"subscription","customer":"%s",
+                   "status":"trialing","cancel_at_period_end":%s}}}
+                """.formatted(CUSTOMER, cancelAtPeriodEnd));
     }
 
     private void sendSubscriptionUpdatedEvent(String status, boolean cancelAtPeriodEnd) throws Exception {
