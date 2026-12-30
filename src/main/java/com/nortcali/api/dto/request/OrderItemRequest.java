@@ -27,6 +27,9 @@ public class OrderItemRequest {
     @Size(max = 100)
     private String groupLabel;
 
+    @Size(max = 255, message = "La nota del platillo no puede pasar de 255 caracteres")
+    private String notes;
+
     @Valid
     private List<OrderItemModifierRequest> modifiers;
 
@@ -44,6 +47,9 @@ public class OrderItemRequest {
 
     public String getGroupLabel() { return groupLabel; }
     public void setGroupLabel(String groupLabel) { this.groupLabel = groupLabel; }
+
+    public String getNotes() { return notes; }
+    public void setNotes(String notes) { this.notes = notes; }
 
     public List<OrderItemModifierRequest> getModifiers() { return modifiers; }
     public void setModifiers(List<OrderItemModifierRequest> modifiers) { this.modifiers = modifiers; }

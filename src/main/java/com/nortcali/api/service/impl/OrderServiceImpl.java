@@ -488,6 +488,7 @@ public class OrderServiceImpl implements OrderService {
             item.setQuantity(dto.getQuantity());
             item.setUnitPrice(dto.getUnitPrice());
             item.setGroupLabel(dto.getGroupLabel());
+            item.setNotes(dto.getNotes() == null || dto.getNotes().isBlank() ? null : dto.getNotes().trim());
 
             if (dto.getVariantId() != null) {
                 item.setVariant(lookup.variant(restaurantId, dto.getVariantId()));

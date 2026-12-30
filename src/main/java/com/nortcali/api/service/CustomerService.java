@@ -1,6 +1,7 @@
 package com.nortcali.api.service;
 
 import com.nortcali.api.dto.request.CustomerRequest;
+import com.nortcali.api.dto.response.CustomerPurchaseStatsResponse;
 import com.nortcali.api.dto.response.CustomerResponse;
 
 import java.util.List;
@@ -8,6 +9,8 @@ import java.util.List;
 public interface CustomerService {
 
     List<CustomerResponse> getByRestaurant(Long restaurantId);
+
+    List<CustomerPurchaseStatsResponse> getPurchaseStats(Long restaurantId);
 
     CustomerResponse getById(Long restaurantId, Long id);
 

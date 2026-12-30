@@ -327,7 +327,7 @@ Todos los módulos están implementados (entities + repos + DTOs + mappers + ser
     - **Folio ventas manuales:** `FolioGenerator.generateSaleFolio(restaurantId, date, sequence)` → `VTA-{id}-{yyyyMMdd}-{seq4}`
 13. **`totalSales` en sesión de caja abierta:** `CashSessionServiceImpl.getCurrent()` calcula `totalSales` dinámicamente con `saleRepo.sumTotalByCashSessionId(session.getId())` — el campo almacenado en `cash_sessions.total_sales` solo se persiste al cerrar la sesión.
 14. **Tiempo de preparación de orden:** Al transicionar a `PREPARING` se registra `preparingAt = now(UTC)`. Al transicionar a `READY`, si `preparingAt != null`, se calcula `preparationTimeSeconds = ChronoUnit.SECONDS.between(preparingAt, now)` y se guarda `readyAt`. Si la orden pasa a `CANCELLED` tras `PREPARING`, `preparingAt` queda guardado pero `readyAt` y `preparationTimeSeconds` quedan `null`. Si llega a `READY` sin haber pasado por `PREPARING`, `preparationTimeSeconds` queda `null`.
-15. **`isPaid` en gastos:** Los gastos tienen `is_paid BOOLEAN NOT NULL DEFAULT FALSE`. El endpoint `PATCH /restaurants/{restaurantId}/expenses/{id}/paid` (requiere rol `ADMIN` o `MANAGER`) actualiza solo ese campo. En `create` y `update`, `isPaid` es opcional en el request (null se interpreta como false).
+15. **`isPaid` en gastos:** Los gastos tienen `is_paid BOOLEAN NOT NULL DEFAULT FALSE`. El endpoint `PATCH /restaurants/{restaurantId}/expenses/{id}/paid` (requiere rol `ADMIN` o `MANAGER`) actualiza solo ese campo. `isPaid` es opcional en el request: en `create`, null se guarda como `true` (Pagado por defecto); en `update`, null conserva el valor actual.
 17. **Eliminación de orden (hard-delete):** `orders` no tiene `is_active` — el `DELETE` es físico. `OrderServiceImpl.delete()` elimina en este orden: (1) venta vinculada si existe (`saleService.deleteLinkedSale(orderId)` — hard-delete de la `Sale` y sus `SaleItem` por cascade JPA), (2) `order_status_history` (sin cascade JPA desde `Order`), (3) la orden; JPA cascadea a `order_items`, sus `order_item_modifiers`, y `payments`. Las ventas manuales (`order_id = null`) nunca se ven afectadas.
 
 16. **Subtotal de ítem con modificadores:** `item.subtotal = (unitPrice + sum(modifierPricePerUnit)) × quantity`. El precio de los modificadores se acumula por unidad y se multiplica por la cantidad — no se suman al total de la orden por separado. `OrderItemModifierRequest` requiere `modifierId` (Long) y `price` (BigDecimal); el servicio resuelve `modifierName` y `groupName` del catálogo.
@@ -382,6 +382,7 @@ Todos los módulos están implementados (entities + repos + DTOs + mappers + ser
 
 ### Clientes
 - `GET/POST/PUT/DELETE /api/v1/restaurants/{restaurantId}/customers`
+- `GET .../customers/purchase-stats` — compras por cliente (órdenes `delivered`); ADMIN/MANAGER/TENANT_ADMIN
 
 ### Delivery
 - `GET/POST/PUT/DELETE /api/v1/restaurants/{restaurantId}/drivers`
@@ -414,7 +415,7 @@ Todos los módulos están implementados (entities + repos + DTOs + mappers + ser
 - `GET                 /api/v1/sales-sources/{id}`
 
 ### Roles de empleado
-- `GET/POST/PUT/DELETE /api/v1/employee-roles`
+- `GET                 /api/v1/employee-roles` — catálogo global de solo lectura a propósito (POST/PUT/DELETE → 405, ni siquiera como ADMIN); un rol nuevo se agrega con migración SQL
 - `GET                 /api/v1/employee-roles/{id}`
 
 ### Modificadores

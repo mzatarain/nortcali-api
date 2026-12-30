@@ -1,12 +1,15 @@
 package com.nortcali.api.service.impl;
 
 import com.nortcali.api.dto.request.CustomerRequest;
+import com.nortcali.api.dto.response.CustomerPurchaseStatsResponse;
 import com.nortcali.api.dto.response.CustomerResponse;
 import com.nortcali.api.entity.Customer;
+import com.nortcali.api.entity.enums.OrderStatus;
 import com.nortcali.api.exception.DuplicateResourceException;
 import com.nortcali.api.exception.ResourceNotFoundException;
 import com.nortcali.api.mapper.CustomerMapper;
 import com.nortcali.api.repository.CustomerRepository;
+import com.nortcali.api.repository.OrderRepository;
 import com.nortcali.api.repository.RestaurantRepository;
 import com.nortcali.api.service.CustomerService;
 import com.nortcali.api.util.PhoneNormalizer;
@@ -24,13 +27,16 @@ public class CustomerServiceImpl implements CustomerService {
 
     private final CustomerRepository customerRepo;
     private final RestaurantRepository restaurantRepo;
+    private final OrderRepository orderRepo;
     private final CustomerMapper mapper;
 
     public CustomerServiceImpl(CustomerRepository customerRepo,
                                RestaurantRepository restaurantRepo,
+                               OrderRepository orderRepo,
                                CustomerMapper mapper) {
         this.customerRepo = customerRepo;
         this.restaurantRepo = restaurantRepo;
+        this.orderRepo = orderRepo;
         this.mapper = mapper;
     }
 
@@ -39,6 +45,12 @@ public class CustomerServiceImpl implements CustomerService {
     public List<CustomerResponse> getByRestaurant(Long restaurantId) {
         return customerRepo.findByRestaurantIdAndIsActiveTrue(restaurantId)
                 .stream().map(mapper::toResponse).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<CustomerPurchaseStatsResponse> getPurchaseStats(Long restaurantId) {
+        return orderRepo.findCustomerPurchaseStats(restaurantId, OrderStatus.DELIVERED);
     }
 
     @Override

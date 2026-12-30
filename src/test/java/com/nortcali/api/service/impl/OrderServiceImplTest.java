@@ -195,6 +195,34 @@ class OrderServiceImplTest {
     }
 
     @Test
+    void create_guardaLaNotaEnSuPlatillo_yUnaNotaEnBlancoQuedaNula() {
+        mockSecurityContext("mesero01");
+        when(restaurantRepo.findByIdWithLock(1L)).thenReturn(Optional.of(restaurant(1L)));
+        when(employeeRepo.findByEmail("mesero01")).thenReturn(Optional.of(employee(5L)));
+        when(lookup.menuItem(anyLong(), eq(10L))).thenReturn(menuItem(10L, "Pizza mexicana"));
+        when(orderRepo.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        OrderItemRequest withNote = itemRequest(10L, 1, new BigDecimal("180.00"));
+        withNote.setNotes("  mitad pepperoni ");
+        OrderItemRequest blankNote = itemRequest(10L, 1, new BigDecimal("180.00"));
+        blankNote.setNotes("   ");
+
+        OrderRequest request = new OrderRequest();
+        request.setOrderType("takeout");
+        request.setSource("pos");
+        request.setCustomerDataStatus("declined");
+        request.setItems(List.of(withNote, blankNote));
+
+        service.create(1L, request);
+
+        ArgumentCaptor<Order> captor = ArgumentCaptor.forClass(Order.class);
+        verify(orderRepo).save(captor.capture());
+        assertThat(captor.getValue().getItems()).extracting(OrderItem::getNotes)
+                .containsExactly("mitad pepperoni", null);
+        assertThat(captor.getValue().getNotes()).isNull();
+    }
+
+    @Test
     void create_variosItems_sumaTotalCorrectamente() {
         Long restaurantId = 1L;
 

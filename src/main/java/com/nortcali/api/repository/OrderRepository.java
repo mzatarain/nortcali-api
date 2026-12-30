@@ -1,6 +1,7 @@
 package com.nortcali.api.repository;
 
 import com.nortcali.api.dto.response.CustomerCaptureResponse;
+import com.nortcali.api.dto.response.CustomerPurchaseStatsResponse;
 import com.nortcali.api.entity.Order;
 import com.nortcali.api.entity.enums.CustomerDataStatus;
 import com.nortcali.api.entity.enums.OrderStatus;
@@ -57,6 +58,15 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
                                                       @Param("declined") CustomerDataStatus declined,
                                                       @Param("notRequired") CustomerDataStatus notRequired,
                                                       @Param("cancelled") OrderStatus cancelled);
+
+    @Query("""
+            SELECT new com.nortcali.api.dto.response.CustomerPurchaseStatsResponse(
+                c.id, COUNT(o.id), SUM(o.total), MIN(o.createdAt), MAX(o.createdAt))
+            FROM Order o JOIN o.customer c
+            WHERE o.restaurant.id = :r AND o.status = :status AND c.isActive = true
+            GROUP BY c.id""")
+    List<CustomerPurchaseStatsResponse> findCustomerPurchaseStats(@Param("r") Long restaurantId,
+                                                                  @Param("status") OrderStatus status);
 
     @Query("SELECT o FROM Order o WHERE o.restaurant.id = :r AND o.status IN :statuses AND o.createdAt >= :start AND o.createdAt < :end")
     List<Order> findActiveOrdersForDay(@Param("r") Long restaurantId,

@@ -174,42 +174,6 @@
             },
             { "name": "404 No encontrado", "status": "Not Found", "code": 404, "_postman_previewlanguage": "json", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": "{\"status\":404,\"error\":\"Not Found\",\"message\":\"EmployeeRole with id 99 not found\"}" }
           ]
-        },
-        {
-          "name": "Crear rol",
-          "request": {
-            "method": "POST",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" },{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"name\": \"SUPERVISOR\",\n  \"description\": \"Supervisor de turno\"\n}", "options": { "raw": { "language": "json" } } },
-            "url": { "raw": "{{baseUrl}}/api/v1/employee-roles", "host": ["{{baseUrl}}"], "path": ["api","v1","employee-roles"] }
-          },
-          "response": [
-            { "name": "201 Created", "status": "Created", "code": 201, "_postman_previewlanguage": "json", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": "{\"id\":7,\"name\":\"SUPERVISOR\",\"description\":\"Supervisor de turno\",\"isActive\":true}" },
-            { "name": "409 Duplicado", "status": "Conflict", "code": 409, "_postman_previewlanguage": "json", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": "{\"status\":409,\"error\":\"Conflict\",\"message\":\"Ya existe un rol con el nombre 'SUPERVISOR'\"}" }
-          ]
-        },
-        {
-          "name": "Actualizar rol",
-          "request": {
-            "method": "PUT",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" },{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"name\": \"SUPERVISOR\",\n  \"description\": \"Supervisor de turno actualizado\"\n}", "options": { "raw": { "language": "json" } } },
-            "url": { "raw": "{{baseUrl}}/api/v1/employee-roles/:id", "host": ["{{baseUrl}}"], "path": ["api","v1","employee-roles",":id"], "variable": [{ "key": "id", "value": "7" }] }
-          },
-          "response": [
-            { "name": "200 OK", "status": "OK", "code": 200, "_postman_previewlanguage": "json", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": "{\"id\":7,\"name\":\"SUPERVISOR\",\"description\":\"Supervisor de turno actualizado\",\"isActive\":true}" }
-          ]
-        },
-        {
-          "name": "Desactivar rol",
-          "request": {
-            "method": "DELETE",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
-            "url": { "raw": "{{baseUrl}}/api/v1/employee-roles/:id", "host": ["{{baseUrl}}"], "path": ["api","v1","employee-roles",":id"], "variable": [{ "key": "id", "value": "7" }] }
-          },
-          "response": [
-            { "name": "204 No Content", "status": "No Content", "code": 204, "_postman_previewlanguage": "text", "header": [], "body": "" }
-          ]
         }
       ]
     },

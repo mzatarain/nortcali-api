@@ -2,6 +2,7 @@ package com.nortcali.api.service.impl;
 
 import com.nortcali.api.entity.Employee;
 import com.nortcali.api.entity.Order;
+import com.nortcali.api.entity.OrderItem;
 import com.nortcali.api.entity.Restaurant;
 import com.nortcali.api.entity.Sale;
 import com.nortcali.api.entity.SalesSource;
@@ -22,6 +23,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -54,9 +56,14 @@ class SaleFromOrderSourceTest {
         Order order = new Order();
         order.setRestaurant(restaurant);
         order.setSource(orderSource);
+        OrderItem item = new OrderItem();
+        item.setQuantity(1);
+        item.setUnitPrice(new BigDecimal("200.00"));
+        item.setSubtotal(new BigDecimal("200.00"));
+        order.setItems(List.of(item));
         SalesSource source = new SalesSource();
         source.setName(expectedName);
-        source.setCommissionPct(BigDecimal.ZERO);
+        source.setCommissionPct(new BigDecimal("30.00"));
 
         when(orderRepo.findById(5L)).thenReturn(Optional.of(order));
         when(employeeRepo.findById(2L)).thenReturn(Optional.of(new Employee()));
@@ -70,5 +77,6 @@ class SaleFromOrderSourceTest {
         verify(saleRepo).save(sale.capture());
         assertThat(sale.getValue().getSource()).isSameAs(source);
         assertThat(sale.getValue().getPaymentMethod()).isEqualTo(PaymentMethod.MIXTO);
+        assertThat(sale.getValue().getCommission()).isEqualByComparingTo("60.00");
     }
 }

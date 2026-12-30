@@ -24,6 +24,9 @@ public class OrderItem {
     @Column(name = "group_label", length = 100)
     private String groupLabel;
 
+    @Column(length = 255)
+    private String notes;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "order_id", nullable = false)
     private Order order;
@@ -64,6 +67,9 @@ public class OrderItem {
 
     public String getGroupLabel() { return groupLabel; }
     public void setGroupLabel(String groupLabel) { this.groupLabel = groupLabel; }
+
+    public String getNotes() { return notes; }
+    public void setNotes(String notes) { this.notes = notes; }
 
     public List<OrderItemModifier> getModifiers() { return modifiers; }
     public void setModifiers(List<OrderItemModifier> modifiers) { this.modifiers = modifiers; }

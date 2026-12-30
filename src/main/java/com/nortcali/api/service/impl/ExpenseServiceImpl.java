@@ -111,7 +111,8 @@ public class ExpenseServiceImpl implements ExpenseService {
         entity.setRestaurant(restaurantRepo.getReferenceById(restaurantId));
         entity.setCategory(category);
         entity.setEmployee(employee);
-        entity.setPaid(request.getIsPaid() != null && request.getIsPaid());
+        // Un gasto se registra como pagado salvo que el cliente indique lo contrario
+        entity.setPaid(request.getIsPaid() == null || request.getIsPaid());
         return mapper.toResponse(expenseRepo.save(entity));
     }
 
@@ -122,7 +123,10 @@ public class ExpenseServiceImpl implements ExpenseService {
         // Al editar se conserva quién registró el movimiento (no se acepta un employeeId del cliente)
         mapper.updateEntity(request, entity);
         entity.setCategory(category);
-        entity.setPaid(request.getIsPaid() != null && request.getIsPaid());
+        // Sin isPaid en el request se conserva el estado actual
+        if (request.getIsPaid() != null) {
+            entity.setPaid(request.getIsPaid());
+        }
         return mapper.toResponse(expenseRepo.save(entity));
     }
 

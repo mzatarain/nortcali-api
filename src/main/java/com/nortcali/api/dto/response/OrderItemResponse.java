@@ -13,5 +13,6 @@ public record OrderItemResponse(
         BigDecimal unitPrice,
         BigDecimal subtotal,
         List<OrderItemModifierResponse> modifiers,
-        String groupLabel
+        String groupLabel,
+        String notes
 ) {}

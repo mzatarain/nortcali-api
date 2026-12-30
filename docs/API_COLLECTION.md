@@ -184,46 +184,7 @@ Authorization: Bearer <token>
 
 ---
 
-### POST /api/v1/employee-roles 👑
-
-**Request**
-```json
-{
-  "name": "SUPERVISOR",
-  "description": "Supervisor de turno"
-}
-```
-
-**Response 201**
-```json
-{ "id": 7, "name": "SUPERVISOR", "description": "Supervisor de turno", "isActive": true }
-```
-
-**Errores**
-| Código | Motivo |
-|--------|--------|
-| 400 | `name` vacío o supera 50 chars |
-| 409 | Nombre duplicado |
-
----
-
-### PUT /api/v1/employee-roles/{id} 👑
-
-**Request** — Misma estructura que POST.
-
-**Response 200** — Objeto actualizado.
-
-**Errores** — `404` si no existe · `409` si el nuevo nombre está en uso.
-
----
-
-### DELETE /api/v1/employee-roles/{id} 👑
-
-Soft-delete (`is_active = false`).
-
-**Response 204** — Sin cuerpo.
-
-**Errores** — `404` si no existe.
+> Catálogo de solo lectura, ni siquiera ADMIN puede cambiarlo: `POST`, `PUT` y `DELETE` responden `405`.
 
 ---
 
@@ -752,6 +713,24 @@ Upsert — crea o reemplaza la receta activa del platillo.
 ]
 ```
 
+### GET /api/v1/restaurants/{restaurantId}/customers/purchase-stats 🔒
+
+Solo `ADMIN`, `MANAGER` y `TENANT_ADMIN` (403 para los demás). Compras por cliente activo, contando solo órdenes
+`delivered`. Los clientes sin compras no aparecen. Fechas en UTC. `customers.totalOrders` no se actualiza: usar esto.
+
+**Response 200**
+```json
+[
+  {
+    "customerId": 1,
+    "orders": 5,
+    "totalSpent": 1250.50,
+    "firstOrderAt": "2026-11-17T18:00:00",
+    "lastOrderAt": "2026-12-27T18:00:00"
+  }
+]
+```
+
 ### POST /api/v1/restaurants/{restaurantId}/customers 🔒
 
 **Request**
@@ -890,6 +869,7 @@ Paginado. Acepta `?status=` y `?date=` para filtrar.
       "variantId": 1,
       "quantity": 3,
       "unitPrice": 75.00,
+      "notes": "mitad pepperoni",
       "modifiers": [
         { "modifierId": 5, "price": 10.00 }
       ]
@@ -1121,7 +1101,7 @@ Paginado. Query params: `page`, `size` (default 20, orden `expenseDate DESC`). F
 }
 ```
 
-> `isPaid` es opcional — si se omite, se guarda como `false`.
+> `isPaid` es opcional — si se omite al crear, se guarda como `true` (Pagado); si se omite al editar (PUT), se conserva el valor actual.
 
 **Response 201** — Objeto creado.
 

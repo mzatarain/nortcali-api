@@ -348,18 +348,12 @@ interface EmployeeStatusRequest {
 
 ```
 GET    /api/v1/employee-roles
-POST   /api/v1/employee-roles
 GET    /api/v1/employee-roles/{id}
-PUT    /api/v1/employee-roles/{id}
-DELETE /api/v1/employee-roles/{id}
 ```
 
-```typescript
-interface EmployeeRoleRequest {
-  name: string;           // requerido, max 50
-  description?: string;   // max 255
-}
+Catálogo de solo lectura, ni siquiera `ADMIN` puede cambiarlo (`POST`/`PUT`/`DELETE` → `405`). El panel no lo usa.
 
+```typescript
 interface EmployeeRoleResponse {
   id: number;
   name: string;
@@ -589,6 +583,7 @@ interface InventoryMovementResponse {
 
 ```
 GET    /api/v1/restaurants/{restaurantId}/customers
+GET    /api/v1/restaurants/{restaurantId}/customers/purchase-stats — compras por cliente; MANAGER/ADMIN/TENANT_ADMIN
 POST   /api/v1/restaurants/{restaurantId}/customers
 PUT    /api/v1/restaurants/{restaurantId}/customers/{id}
 DELETE /api/v1/restaurants/{restaurantId}/customers/{id}
@@ -674,6 +669,7 @@ interface OrderItemRequest {
   quantity: number;                          // requerido, >= 1
   unitPrice: string;                         // requerido, >= 0
   modifiers?: OrderItemModifierRequest[];
+  notes?: string;                            // solicitud especial de este platillo, máx. 255
 }
 
 interface OrderRequest {
@@ -721,6 +717,7 @@ interface OrderItemResponse {
   unitPrice: string;
   subtotal: string;           // (unitPrice + sum(modifier.price)) × quantity
   modifiers: OrderItemModifierResponse[];
+  notes: string | null;       // solicitud especial de este platillo
 }
 
 interface OrderResponse {
@@ -808,7 +805,7 @@ interface ExpenseRequest {
   expenseDate: string;   // requerido: "YYYY-MM-DD"
   categoryId: number;    // requerido
   employeeId?: number;    // ignorado — el backend usa el empleado del token (auditoría 2026-12-15); se puede omitir
-  isPaid?: boolean;      // opcional — default false
+  isPaid?: boolean;      // opcional — al crear: default true (Pagado); al editar: conserva el actual
   isActive?: boolean;
 }
 
