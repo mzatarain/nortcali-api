@@ -22,7 +22,10 @@ public interface OrderMapper {
     @Mapping(source = "driver.firstName", target = "driverFirstName")
     @Mapping(source = "table.id", target = "tableId")
     @Mapping(source = "table.name", target = "tableName")
+    @Mapping(expression = "java(entity.getCustomerDataStatus() != null ? entity.getCustomerDataStatus().name().toLowerCase() : null)", target = "customerDataStatus")
+    @Mapping(expression = "java(fullName(entity.getCancelledBy()))", target = "cancelledByName")
     @Mapping(target = "saleId", ignore = true)
+    @Mapping(expression = "java(com.nortcali.api.service.OrderPaymentPolicy.isPending(entity))", target = "paymentPending")
     OrderResponse toResponse(Order entity);
 
     default OrderResponse toResponse(Order entity, Long saleId) {
@@ -30,7 +33,17 @@ public interface OrderMapper {
         return new OrderResponse(r.id(), r.restaurantId(), r.folio(), r.orderType(), r.source(),
                 r.status(), r.total(), r.paymentMethod(), r.customerId(), r.customerFirstName(), r.customerPhone(),
                 r.employeeId(), r.employeeUsername(), r.driverId(), r.driverFirstName(), r.tableId(), r.tableName(),
-                r.createdAt(), r.preparingAt(), r.readyAt(), r.preparationTimeSeconds(), r.items(), saleId, r.notes());
+                r.createdAt(), r.preparingAt(), r.readyAt(), r.preparationTimeSeconds(), r.items(), saleId, r.notes(),
+                r.customerDataStatus(), r.customerReference(), r.payments(), r.paymentPending(),
+                r.cancelReason(), r.cancelledByName(), r.cancelledAt());
+    }
+
+    default String fullName(Employee employee) {
+        if (employee == null) {
+            return null;
+        }
+        return employee.getLastName() == null ? employee.getFirstName()
+                : employee.getFirstName() + " " + employee.getLastName();
     }
 
     @Mapping(source = "menuItem.id", target = "menuItemId")

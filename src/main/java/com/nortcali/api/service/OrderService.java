@@ -1,13 +1,14 @@
 package com.nortcali.api.service;
 
 import com.nortcali.api.dto.request.AddOrderItemsRequest;
+import com.nortcali.api.dto.request.OrderCustomerRequest;
+import com.nortcali.api.dto.request.OrderPaymentRequest;
 import com.nortcali.api.dto.request.OrderRequest;
 import com.nortcali.api.dto.request.OrderStatusUpdateRequest;
-import com.nortcali.api.dto.request.PaymentRequest;
 import com.nortcali.api.dto.response.CloseDayResponse;
+import com.nortcali.api.dto.response.CustomerCaptureResponse;
 import com.nortcali.api.dto.response.OrderResponse;
 import com.nortcali.api.dto.response.OrderStatusHistoryResponse;
-import com.nortcali.api.dto.response.PaymentResponse;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -28,9 +29,14 @@ public interface OrderService {
 
     List<OrderStatusHistoryResponse> getHistory(Long restaurantId, Long orderId);
 
-    PaymentResponse addPayment(Long restaurantId, Long orderId, PaymentRequest request);
+    /** Completa el cliente de una orden creada sin él (o registra que no quiso dar sus datos). */
+    OrderResponse updateCustomer(Long restaurantId, Long orderId, OrderCustomerRequest request);
 
-    void delete(Long restaurantId, Long orderId);
+    /** Captura de clientes por empleado en un rango de fechas locales (ambas incluidas). */
+    List<CustomerCaptureResponse> getCustomerCapture(Long restaurantId, LocalDate from, LocalDate to);
+
+    /** Registra o cambia cómo se paga una orden abierta (uno o varios métodos). */
+    OrderResponse updatePayment(Long restaurantId, Long orderId, OrderPaymentRequest request);
 
     /** Cierre manual desde el panel: el historial registra al empleado autenticado. */
     CloseDayResponse closeDay(Long restaurantId);

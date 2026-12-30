@@ -1,11 +1,14 @@
 package com.nortcali.api.service.impl;
 
+import com.nortcali.api.service.OrderCustomerPolicy;
+import com.nortcali.api.service.OrderPaymentPolicy;
 import com.nortcali.api.service.TenantScopedLookup;
 import com.nortcali.api.dto.request.*;
 import com.nortcali.api.dto.response.*;
 import com.nortcali.api.entity.*;
 import com.nortcali.api.entity.enums.*;
 import com.nortcali.api.exception.BusinessRuleException;
+import com.nortcali.api.exception.ForbiddenException;
 import com.nortcali.api.exception.ResourceNotFoundException;
 import com.nortcali.api.mapper.OrderMapper;
 import com.nortcali.api.repository.*;
@@ -34,6 +37,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 @Transactional
@@ -48,13 +52,14 @@ public class OrderServiceImpl implements OrderService {
             OrderStatus.CONFIRMED,  EnumSet.of(OrderStatus.PREPARING, OrderStatus.CANCELLED),
             OrderStatus.PREPARING,  EnumSet.of(OrderStatus.READY, OrderStatus.CANCELLED),
             OrderStatus.READY,      EnumSet.of(OrderStatus.DELIVERED, OrderStatus.CANCELLED),
-            OrderStatus.DELIVERED,  EnumSet.noneOf(OrderStatus.class),
+            OrderStatus.DELIVERED,  EnumSet.of(OrderStatus.CANCELLED), // solo administración: ver cancel()
             OrderStatus.CANCELLED,  EnumSet.noneOf(OrderStatus.class)
     );
 
+    private static final Set<String> CANCEL_DELIVERED_ROLES = Set.of("ROLE_ADMIN", "ROLE_TENANT_ADMIN");
+
     private final OrderRepository orderRepo;
     private final OrderStatusHistoryRepository historyRepo;
-    private final PaymentRepository paymentRepo;
     private final RestaurantRepository restaurantRepo;
     private final EmployeeRepository employeeRepo;
     private final CustomerRepository customerRepo;
@@ -70,7 +75,6 @@ public class OrderServiceImpl implements OrderService {
 
     public OrderServiceImpl(OrderRepository orderRepo,
                             OrderStatusHistoryRepository historyRepo,
-                            PaymentRepository paymentRepo,
                             RestaurantRepository restaurantRepo,
                             EmployeeRepository employeeRepo,
                             CustomerRepository customerRepo,
@@ -87,7 +91,6 @@ public class OrderServiceImpl implements OrderService {
         this.lookup = lookup;
         this.orderRepo = orderRepo;
         this.historyRepo = historyRepo;
-        this.paymentRepo = paymentRepo;
         this.restaurantRepo = restaurantRepo;
         this.employeeRepo = employeeRepo;
         this.customerRepo = customerRepo;
@@ -164,15 +167,16 @@ public class OrderServiceImpl implements OrderService {
         order.setSource(parseEnum(OrderSource.class, request.getSource(), "source"));
         order.setStatus(OrderStatus.CONFIRMED);
 
-        if (request.getPaymentMethod() != null) {
-            order.setPaymentMethod(parseEnum(PaymentMethod.class, request.getPaymentMethod(), "payment_method"));
-        }
+        OrderPaymentPolicy.applyOnCreate(order, request.getPaymentMethod());
         order.setNotes(request.getNotes());
 
         // Cliente y repartidor opcionales
         if (request.getCustomerId() != null) {
             order.setCustomer(lookup.customer(restaurantId, request.getCustomerId()));
         }
+        CustomerDataStatus requestedStatus = request.getCustomerDataStatus() == null ? null
+                : parseEnum(CustomerDataStatus.class, request.getCustomerDataStatus(), "customer_data_status");
+        OrderCustomerPolicy.applyOnCreate(order, requestedStatus, request.getCustomerReference());
         if (request.getDriverId() != null) {
             order.setDriver(lookup.driver(restaurantId, request.getDriverId()));
         }
@@ -233,6 +237,18 @@ public class OrderServiceImpl implements OrderService {
                     + " → " + newStatus.name().toLowerCase());
         }
 
+        if (newStatus == OrderStatus.DELIVERED) {
+            OrderCustomerPolicy.requireResolvedForDelivery(order);
+            if (request.getPayments() != null && !request.getPayments().isEmpty()) {
+                OrderPaymentPolicy.setPayments(order, request.getPayments(), employee);
+            }
+            OrderPaymentPolicy.settleForDelivery(order, employee);
+        }
+
+        if (newStatus == OrderStatus.CANCELLED) {
+            cancel(order, request.getReason(), employee);
+        }
+
         OrderStatus previousStatus = order.getStatus();
         order.setStatus(newStatus);
 
@@ -255,7 +271,8 @@ public class OrderServiceImpl implements OrderService {
         }
 
         // Liberar la mesa al finalizar la orden (entregada o cancelada)
-        if (order.getTable() != null
+        // Si ya estaba entregada, la mesa se liberó entonces y hoy puede tener otra orden
+        if (order.getTable() != null && previousStatus != OrderStatus.DELIVERED
                 && (newStatus == OrderStatus.DELIVERED || newStatus == OrderStatus.CANCELLED)) {
             diningTableService.release(order.getTable().getId());
         }
@@ -264,7 +281,7 @@ public class OrderServiceImpl implements OrderService {
         if (newStatus == OrderStatus.DELIVERED) {
             log.info("Iniciando auto-creación de venta para orden {}", order.getFolio());
             try {
-                saleService.createFromOrder(order.getId(), employee.getId());
+                saleService.createFromOrder(order.getId(), employee.getId(), order.getPaymentMethod());
             } catch (Exception e) {
                 log.error("Error en auto-creación de venta para orden {}: {}", order.getFolio(), e.getMessage(), e);
             }
@@ -319,38 +336,51 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
-    public PaymentResponse addPayment(Long restaurantId, Long orderId, PaymentRequest request) {
+    public OrderResponse updateCustomer(Long restaurantId, Long orderId, OrderCustomerRequest request) {
         Order order = findOrThrow(orderId);
         if (!order.getRestaurant().getId().equals(restaurantId)) {
             throw new ResourceNotFoundException("Order", orderId);
         }
-        var registeredBy = resolveAuthenticatedEmployee();
+        if (request.isDeclined() == (request.getCustomerId() != null)) {
+            throw new BusinessRuleException("Indica un cliente o que no quiso dar sus datos");
+        }
 
-        Payment payment = new Payment();
-        payment.setOrder(order);
-        payment.setMethod(parseEnum(PaymentMethod.class, request.getMethod(), "payment_method"));
-        payment.setAmount(request.getAmount());
-        payment.setReference(request.getReference());
-        payment.setRegisteredBy(registeredBy);
-
-        // Actualizar método de pago principal de la orden
-        order.setPaymentMethod(payment.getMethod());
+        if (request.isDeclined()) {
+            OrderCustomerPolicy.decline(order);
+        } else {
+            Customer customer = lookup.customer(restaurantId, request.getCustomerId());
+            OrderCustomerPolicy.assignCustomer(order, customer);
+            // Si el cierre del día ya la convirtió en venta, la venta también recibe el cliente
+            saleService.assignCustomerToLinkedSale(orderId, customer);
+        }
         orderRepo.save(order);
-
-        return mapper.toPaymentResponse(paymentRepo.save(payment));
+        log.info("Orden {}: datos del cliente → {}", order.getFolio(), order.getCustomerDataStatus());
+        return toOrderResponse(order);
     }
 
     @Override
-    public void delete(Long restaurantId, Long orderId) {
+    @Transactional(readOnly = true)
+    public List<CustomerCaptureResponse> getCustomerCapture(Long restaurantId, LocalDate from, LocalDate to) {
+        if (from.isAfter(to)) {
+            throw new BusinessRuleException("La fecha inicial no puede ser posterior a la final");
+        }
+        Restaurant restaurant = restaurantRepo.findById(restaurantId)
+                .orElseThrow(() -> new ResourceNotFoundException("Restaurant", restaurantId));
+        ZoneId zone = ZoneId.of(restaurant.getTimezone());
+        return orderRepo.findCustomerCapture(restaurantId, toUtc(from, zone), toUtc(to.plusDays(1), zone),
+                CustomerDataStatus.DECLINED, CustomerDataStatus.NOT_REQUIRED, OrderStatus.CANCELLED);
+    }
+
+    @Override
+    public OrderResponse updatePayment(Long restaurantId, Long orderId, OrderPaymentRequest request) {
         Order order = findOrThrow(orderId);
         if (!order.getRestaurant().getId().equals(restaurantId)) {
             throw new ResourceNotFoundException("Order", orderId);
         }
-        saleService.deleteLinkedSale(orderId);
-        // El historial no tiene cascade JPA desde Order — borrar primero
-        historyRepo.deleteByOrderId(orderId);
-        orderRepo.delete(order);
-        log.info("Orden {} eliminada del restaurante {}", order.getFolio(), restaurantId);
+        OrderPaymentPolicy.setPayments(order, request.getPayments(), resolveAuthenticatedEmployee());
+        order = orderRepo.save(order);
+        log.info("Orden {}: método de pago → {}", order.getFolio(), order.getPaymentMethod());
+        return toOrderResponse(order);
     }
 
     @Override
@@ -382,7 +412,20 @@ public class OrderServiceImpl implements OrderService {
 
         List<Order> orders = orderRepo.findActiveOrdersForDay(restaurantId, activeStatuses, start, end);
 
+        List<Order> unpaid = orders.stream().filter(OrderPaymentPolicy::isPending).toList();
+        if (!unpaid.isEmpty()) {
+            String folios = unpaid.stream().map(Order::getFolio).collect(Collectors.joining(", "));
+            if (closedBy != null) {
+                throw new BusinessRuleException(
+                        "Selecciona el método de pago de estas órdenes antes de cerrar el día: " + folios);
+            }
+            // Cierre automático: nadie puede elegir el método; siguen abiertas hasta que se cobren
+            log.warn("close-day restaurante {}: quedan abiertas por pago pendiente: {}", restaurantId, folios);
+            orders = orders.stream().filter(order -> !OrderPaymentPolicy.isPending(order)).toList();
+        }
+
         for (Order order : orders) {
+            OrderPaymentPolicy.settleForDelivery(order, closedBy);
             OrderStatus previousStatus = order.getStatus();
             order.setStatus(OrderStatus.DELIVERED);
             orderRepo.save(order);
@@ -394,7 +437,7 @@ public class OrderServiceImpl implements OrderService {
 
             if (saleService.findSaleIdByOrderId(order.getId()).isEmpty()) {
                 try {
-                    saleService.createFromOrder(order.getId(), order.getEmployee().getId());
+                    saleService.createFromOrder(order.getId(), order.getEmployee().getId(), order.getPaymentMethod());
                 } catch (Exception e) {
                     log.error("Error en auto-creación de venta para orden {} (close-day): {}",
                             order.getFolio(), e.getMessage(), e);
@@ -409,6 +452,24 @@ public class OrderServiceImpl implements OrderService {
     // =====================
     // Métodos privados
     // =====================
+
+    /** Registra motivo y responsable. Una orden entregada solo la cancela administración, y anula su venta. */
+    private void cancel(Order order, String reason, Employee employee) {
+        if (reason == null || reason.isBlank()) {
+            throw new BusinessRuleException("Escribe el motivo de la cancelación");
+        }
+        if (order.getStatus() == OrderStatus.DELIVERED) {
+            boolean isAdmin = SecurityContextHolder.getContext().getAuthentication().getAuthorities().stream()
+                    .anyMatch(a -> CANCEL_DELIVERED_ROLES.contains(a.getAuthority()));
+            if (!isAdmin) {
+                throw new ForbiddenException("Solo un administrador puede cancelar una orden entregada");
+            }
+            saleService.voidLinkedSale(order.getId());
+        }
+        order.setCancelReason(reason.trim());
+        order.setCancelledBy(employee);
+        order.setCancelledAt(LocalDateTime.now());
+    }
 
     private OrderResponse toOrderResponse(Order order) {
         Long saleId = saleService.findSaleIdByOrderId(order.getId()).orElse(null);

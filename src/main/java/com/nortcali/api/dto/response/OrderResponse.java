@@ -28,5 +28,12 @@ public record OrderResponse(
         Integer preparationTimeSeconds,
         List<OrderItemResponse> items,
         Long saleId,
-        String notes
+        String notes,
+        String customerDataStatus,
+        String customerReference,
+        List<PaymentResponse> payments,
+        boolean paymentPending,
+        String cancelReason,
+        String cancelledByName,
+        LocalDateTime cancelledAt
 ) {}

@@ -4,6 +4,7 @@ import com.nortcali.api.service.TenantScopedLookup;
 import com.nortcali.api.dto.request.SaleRequest;
 import com.nortcali.api.dto.response.SaleResponse;
 import com.nortcali.api.dto.response.SalesBySourceResponse;
+import com.nortcali.api.entity.Customer;
 import com.nortcali.api.entity.Order;
 import com.nortcali.api.entity.Sale;
 import com.nortcali.api.entity.SaleItem;
@@ -188,7 +189,7 @@ public class SaleServiceImpl implements SaleService {
 
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void createFromOrder(Long orderId, Long employeeId) {
+    public void createFromOrder(Long orderId, Long employeeId, PaymentMethod paymentMethod) {
         Order order = orderRepo.findById(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Order", orderId));
 
@@ -209,7 +210,8 @@ public class SaleServiceImpl implements SaleService {
         sale.setEmployee(employee);
         sale.setSaleDate(LocalDate.now(ZoneId.of(order.getRestaurant().getTimezone())));
         sale.setFolio(order.getFolio());
-        sale.setPaymentMethod(order.getPaymentMethod());
+        // Llega como argumento: esta transacción aún no ve el pago elegido al entregar
+        sale.setPaymentMethod(paymentMethod);
         sale.setCustomer(order.getCustomer());
 
         BigDecimal total = BigDecimal.ZERO;
@@ -251,16 +253,29 @@ public class SaleServiceImpl implements SaleService {
     }
 
     @Override
-    public void deleteLinkedSale(Long orderId) {
-        saleRepo.findByOrderId(orderId).ifPresent(saleRepo::delete);
+    public void voidLinkedSale(Long orderId) {
+        saleRepo.findByOrderId(orderId).ifPresent(sale -> {
+            sale.setActive(false);
+            saleRepo.save(sale);
+        });
+    }
+
+    @Override
+    public void assignCustomerToLinkedSale(Long orderId, Customer customer) {
+        saleRepo.findByOrderId(orderId).ifPresent(sale -> {
+            sale.setCustomer(customer);
+            saleRepo.save(sale);
+        });
     }
 
     private static String toSalesSourceName(OrderSource source) {
         return switch (source) {
+            case POS -> "Mostrador";
             case PHONE -> "Teléfono";
             case WHATSAPP -> "WhatsApp";
             case RAPPI -> "Rappi";
             case UBER_EATS -> "Uber Eats";
+            case DIDI_FOOD -> "Didi Food";
             default -> source.name().toLowerCase();
         };
     }

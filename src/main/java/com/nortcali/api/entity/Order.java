@@ -1,6 +1,7 @@
 package com.nortcali.api.entity;
 
 import com.nortcali.api.entity.converter.*;
+import com.nortcali.api.entity.enums.CustomerDataStatus;
 import com.nortcali.api.entity.enums.OrderSource;
 import com.nortcali.api.entity.enums.OrderStatus;
 import com.nortcali.api.entity.enums.OrderType;
@@ -76,10 +77,34 @@ public class Order {
     @JoinColumn(name = "table_id")
     private DiningTable table;
 
+    /** NULL en órdenes anteriores a V39. */
+    @Convert(converter = CustomerDataStatusConverter.class)
+    @Column(name = "customer_data_status", length = 20)
+    private CustomerDataStatus customerDataStatus;
+
+    @Column(name = "customer_reference", length = 80)
+    private String customerReference;
+
+    /** La orden nació sin teléfono; se conserva aunque después se complete (reporte por empleado). */
+    @Column(name = "phone_was_pending", nullable = false)
+    private boolean phoneWasPending;
+
+    @Column(name = "cancel_reason", length = 200)
+    private String cancelReason;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "cancelled_by")
+    private Employee cancelledBy;
+
+    @Column(name = "cancelled_at")
+    private LocalDateTime cancelledAt;
+
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<OrderItem> items = new ArrayList<>();
 
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("id")
+    @org.hibernate.annotations.BatchSize(size = 100)
     private List<Payment> payments = new ArrayList<>();
 
     @PrePersist
@@ -109,6 +134,15 @@ public class Order {
 
     public PaymentMethod getPaymentMethod() { return paymentMethod; }
     public void setPaymentMethod(PaymentMethod paymentMethod) { this.paymentMethod = paymentMethod; }
+
+    public CustomerDataStatus getCustomerDataStatus() { return customerDataStatus; }
+    public void setCustomerDataStatus(CustomerDataStatus customerDataStatus) { this.customerDataStatus = customerDataStatus; }
+
+    public String getCustomerReference() { return customerReference; }
+    public void setCustomerReference(String customerReference) { this.customerReference = customerReference; }
+
+    public boolean isPhoneWasPending() { return phoneWasPending; }
+    public void setPhoneWasPending(boolean phoneWasPending) { this.phoneWasPending = phoneWasPending; }
 
     public String getNotes() { return notes; }
     public void setNotes(String notes) { this.notes = notes; }
@@ -142,6 +176,15 @@ public class Order {
 
     public List<OrderItem> getItems() { return items; }
     public void setItems(List<OrderItem> items) { this.items = items; }
+
+    public String getCancelReason() { return cancelReason; }
+    public void setCancelReason(String cancelReason) { this.cancelReason = cancelReason; }
+
+    public Employee getCancelledBy() { return cancelledBy; }
+    public void setCancelledBy(Employee cancelledBy) { this.cancelledBy = cancelledBy; }
+
+    public LocalDateTime getCancelledAt() { return cancelledAt; }
+    public void setCancelledAt(LocalDateTime cancelledAt) { this.cancelledAt = cancelledAt; }
 
     public List<Payment> getPayments() { return payments; }
     public void setPayments(List<Payment> payments) { this.payments = payments; }

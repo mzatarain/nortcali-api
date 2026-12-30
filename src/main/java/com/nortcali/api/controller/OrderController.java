@@ -1,13 +1,14 @@
 package com.nortcali.api.controller;
 
+import com.nortcali.api.dto.response.CustomerCaptureResponse;
+import com.nortcali.api.dto.request.OrderCustomerRequest;
 import com.nortcali.api.dto.request.AddOrderItemsRequest;
 import com.nortcali.api.dto.request.OrderRequest;
 import com.nortcali.api.dto.request.OrderStatusUpdateRequest;
-import com.nortcali.api.dto.request.PaymentRequest;
+import com.nortcali.api.dto.request.OrderPaymentRequest;
 import com.nortcali.api.dto.response.CloseDayResponse;
 import com.nortcali.api.dto.response.OrderResponse;
 import com.nortcali.api.dto.response.OrderStatusHistoryResponse;
-import com.nortcali.api.dto.response.PaymentResponse;
 import com.nortcali.api.service.OrderService;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
@@ -72,6 +73,22 @@ public class OrderController {
         return ResponseEntity.ok(orderService.updateStatus(restaurantId, id, request));
     }
 
+    @PutMapping("/restaurants/{restaurantId}/orders/{id}/customer")
+    public ResponseEntity<OrderResponse> updateCustomer(@PathVariable Long restaurantId,
+                                                        @PathVariable Long id,
+                                                        @Valid @RequestBody OrderCustomerRequest request) {
+        return ResponseEntity.ok(orderService.updateCustomer(restaurantId, id, request));
+    }
+
+    @GetMapping("/restaurants/{restaurantId}/orders/customer-capture")
+    @PreAuthorize("hasAnyRole('MANAGER', 'ADMIN', 'TENANT_ADMIN')")
+    public ResponseEntity<List<CustomerCaptureResponse>> getCustomerCapture(
+            @PathVariable Long restaurantId,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return ResponseEntity.ok(orderService.getCustomerCapture(restaurantId, from, to));
+    }
+
     @GetMapping("/restaurants/{restaurantId}/orders/{id}/history")
     public ResponseEntity<List<OrderStatusHistoryResponse>> getHistory(@PathVariable Long restaurantId,
                                                                        @PathVariable Long id) {
@@ -84,19 +101,10 @@ public class OrderController {
         return ResponseEntity.ok(orderService.closeDay(restaurantId));
     }
 
-    @DeleteMapping("/restaurants/{restaurantId}/orders/{orderId}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'TENANT_ADMIN')")
-    public ResponseEntity<Void> delete(@PathVariable Long restaurantId,
-                                       @PathVariable Long orderId) {
-        orderService.delete(restaurantId, orderId);
-        return ResponseEntity.noContent().build();
-    }
-
-    @PostMapping("/restaurants/{restaurantId}/orders/{id}/payments")
-    public ResponseEntity<PaymentResponse> addPayment(@PathVariable Long restaurantId,
-                                                      @PathVariable Long id,
-                                                      @Valid @RequestBody PaymentRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(orderService.addPayment(restaurantId, id, request));
+    @PutMapping("/restaurants/{restaurantId}/orders/{id}/payment")
+    public ResponseEntity<OrderResponse> updatePayment(@PathVariable Long restaurantId,
+                                                       @PathVariable Long id,
+                                                       @Valid @RequestBody OrderPaymentRequest request) {
+        return ResponseEntity.ok(orderService.updatePayment(restaurantId, id, request));
     }
 }

@@ -899,17 +899,48 @@ Paginado. Acepta `?status=` y `?date=` para filtrar.
 ```
 
 > `orderType`: `dine_in` | `takeout` | `delivery`  
-> `source`: `pos` | `whatsapp` | `phone` | `rappi` | `uber_eats` | `web`  
-> `paymentMethod`: `efectivo` | `tarjeta_credito` | `tarjeta_debito` | `transferencia` | `rappi` | `uber_eats` | `otro`  
+> `source`: `pos` | `whatsapp` | `phone` | `rappi` | `uber_eats` | `didi_food` | `web`  
+> `paymentMethod`: `efectivo` | `tarjeta_credito` | `tarjeta_debito` | `transferencia` | `otro`. Omitido o `null` = pago pendiente. En `rappi`, `uber_eats` y `didi_food` lo asigna la API  
 > `modifiers`: lista de modificadores del catálogo. Cada uno requiere `modifierId` y `price`. El servicio resuelve el nombre.
 
 **Response 201** — Objeto orden con folio generado y `status: "confirmed"`. El inventario se descuenta automáticamente al crear la orden.
+
+**Datos del cliente** (422 si no se cumplen):
+
+| Orden | Requisito |
+|---|---|
+| `uber_eats` / `rappi` / `didi_food` | Ninguno; `customerReference` opcional |
+| `delivery` | `customerId` con teléfono y dirección |
+| `whatsapp` | `customerId` con teléfono |
+| `phone` | `customerId` con teléfono, o `customerDataStatus: "pending_phone"` + `customerReference` |
+| `pos` | `customerId`, o `customerDataStatus: "declined"` (`customerReference` opcional) |
+
+Una orden `pending_phone` no puede pasar a `delivered` hasta completar sus datos (ver `PUT .../customer`).
 
 ### GET /api/v1/restaurants/{restaurantId}/orders/{id} 🔒
 
 **Response 200** — Objeto orden completo.
 
 ---
+
+### PUT /api/v1/restaurants/{restaurantId}/orders/{id}/customer 🔒
+
+Completa el cliente de una orden creada con `customerDataStatus: "pending_phone"`. Se puede hacer en cualquier momento,
+también después de entregarla (actualiza la venta ligada). Enviar **uno** de los dos campos:
+
+```json
+{ "customerId": 12 }
+```
+```json
+{ "declined": true }
+```
+
+`declined` solo se acepta con la orden en `ready` (al entregarla). Responde con la orden actualizada.
+
+### GET /api/v1/restaurants/{restaurantId}/orders/customer-capture?from=YYYY-MM-DD&to=YYYY-MM-DD 🔒
+
+Roles: MANAGER, ADMIN, TENANT_ADMIN. Captura de datos por empleado que creó la orden: `employeeId`, `employeeName`,
+`orders`, `declined`, `pendingCreated`, `pendingResolved`. Excluye pedidos por app, canceladas y órdenes anteriores a V39.
 
 ### PUT /api/v1/orders/{id}/status 🔒
 
@@ -918,7 +949,8 @@ Cambia el estado de la orden. Al pasar a `delivered` se crea automáticamente un
 **Transiciones permitidas:**
 `confirmed → preparing | cancelled`  
 `preparing → ready | cancelled`  
-`ready → delivered | cancelled`
+`ready → delivered | cancelled`  
+`delivered → cancelled` (solo ADMIN y TENANT_ADMIN; anula la venta ligada, que deja de contar en reportes)
 
 > Las órdenes nacen en `confirmed`, no en `pending`. El estado `pending` existe pero no se usa en el flujo actual.
 
@@ -930,13 +962,30 @@ Cambia el estado de la orden. Al pasar a `delivered` se crea automáticamente un
 }
 ```
 
+Para `delivered` la orden necesita un método de pago. Si está pendiente (`paymentPending: true`), se envía aquí mismo:
+
+```json
+{ "toStatus": "delivered", "payments": [{ "method": "efectivo" }] }
+```
+
+`payments` sigue las reglas de `PUT .../payment`.
+
+Para `cancelled` el motivo es obligatorio (máx. 200). La orden guarda `cancelReason`, `cancelledByName` y `cancelledAt`:
+
+```json
+{ "toStatus": "cancelled", "reason": "El cliente canceló" }
+```
+
+> Las órdenes no se borran: no existe `DELETE /orders/{id}`.
+
 **Response 200** — Orden actualizada.
 
 **Errores**
 | Código | Motivo |
 |--------|--------|
 | 404 | Orden o empleado no encontrados |
-| 422 | Transición de estado no permitida · valor de status inválido |
+| 422 | Transición de estado no permitida · valor de status inválido · pago o teléfono pendiente al entregar · cancelación sin motivo |
+| 403 | Cancelar una orden entregada sin ser administrador |
 
 ---
 
@@ -966,30 +1015,34 @@ Cambia el estado de la orden. Al pasar a `delivered` se crea automáticamente un
 
 ---
 
-### POST /api/v1/orders/{id}/payments 🔒
+### PUT /api/v1/restaurants/{restaurantId}/orders/{id}/payment 🔒
 
-Registra un pago para la orden.
+Registra o reemplaza cómo se paga una orden abierta, sin entregarla. Un método, o varios que sumen el total.
 
 **Request**
 ```json
 {
-  "method": "efectivo",
-  "amount": 225.00,
-  "reference": null,
-  "registeredBy": 1
+  "payments": [
+    { "method": "efectivo", "amount": 125.00 },
+    { "method": "transferencia", "amount": 100.00, "reference": "A-77" }
+  ]
 }
 ```
 
-**Response 201**
-```json
-{
-  "id": 1,
-  "method": "efectivo",
-  "amount": 225.00,
-  "reference": null,
-  "registeredBy": 1
-}
-```
+> `method`: `efectivo` | `tarjeta_credito` | `tarjeta_debito` | `transferencia` | `otro`, sin repetir  
+> `amount`: opcional si es el único método (cubre el total)
+
+**Response 200** — Orden actualizada. Con varios métodos, `paymentMethod` es `mixto` y el desglose va en `payments`.
+
+**422** — Los montos no suman el total · método repetido o inválido · orden entregada o cancelada · orden de app.
+
+---
+
+### POST /api/v1/restaurants/{restaurantId}/orders/close-day 🔒
+
+Pasa a `delivered` las órdenes activas de hoy y ayer. Responde `{ "closedCount": 3 }`.
+**422** si alguna tiene el pago pendiente (el mensaje trae los folios) y no cierra ninguna.
+El cierre automático (23:55) cierra las demás y deja abiertas las de pago pendiente.
 
 ---
 

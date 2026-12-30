@@ -5,9 +5,11 @@ import com.nortcali.api.dto.request.InventoryMovementRequest;
 import com.nortcali.api.dto.request.OrderItemRequest;
 import com.nortcali.api.dto.request.OrderRequest;
 import com.nortcali.api.dto.request.OrderStatusUpdateRequest;
+import com.nortcali.api.dto.request.PaymentRequest;
 import com.nortcali.api.dto.response.OrderResponse;
 import com.nortcali.api.entity.*;
 import com.nortcali.api.entity.enums.OrderStatus;
+import com.nortcali.api.entity.enums.PaymentMethod;
 import com.nortcali.api.exception.BusinessRuleException;
 import com.nortcali.api.exception.ResourceNotFoundException;
 import com.nortcali.api.mapper.OrderMapper;
@@ -49,7 +51,6 @@ class OrderServiceImplTest {
 
     @Mock OrderRepository orderRepo;
     @Mock OrderStatusHistoryRepository historyRepo;
-    @Mock PaymentRepository paymentRepo;
     @Mock RestaurantRepository restaurantRepo;
     @Mock EmployeeRepository employeeRepo;
     @Mock CustomerRepository customerRepo;
@@ -170,6 +171,7 @@ class OrderServiceImplTest {
         request.setOrderType("dine_in");
         request.setSource("pos");
         request.setTableId(7L);
+        request.setCustomerDataStatus("declined");
         request.setItems(List.of(itemRequest(menuItemId, 2, price)));
 
         service.create(restaurantId, request);
@@ -208,7 +210,8 @@ class OrderServiceImplTest {
 
         OrderRequest request = new OrderRequest();
         request.setOrderType("takeout");
-        request.setSource("whatsapp");
+        request.setSource("pos");
+        request.setCustomerDataStatus("declined");
         request.setItems(List.of(
                 itemRequest(10L, 3, new BigDecimal("30.00")),  // 90
                 itemRequest(11L, 2, new BigDecimal("20.00"))   // 40
@@ -514,6 +517,8 @@ class OrderServiceImplTest {
         o.setRestaurant(r);
         o.setEmployee(creator);
         o.setStatus(OrderStatus.PREPARING);
+        o.setTotal(new BigDecimal("100.00"));
+        o.setPaymentMethod(PaymentMethod.EFECTIVO);
         return o;
     }
 
@@ -567,5 +572,125 @@ class OrderServiceImplTest {
         ArgumentCaptor<OrderStatusHistory> captor = ArgumentCaptor.forClass(OrderStatusHistory.class);
         verify(historyRepo).save(captor.capture());
         assertThat(captor.getValue().getEmployee()).isSameAs(cashier);
+    }
+
+    @Test
+    void closeDay_manual_conPagoPendiente_noCierraNinguna() {
+        mockSecurityContext("cajero@nortcali.com");
+        Restaurant r = restaurant(1L);
+        r.setTimezone("America/Tijuana");
+        Order paid = activeOrder(12L, r, employee(5L));
+        Order unpaid = activeOrder(13L, r, employee(5L));
+        unpaid.setPaymentMethod(null);
+        unpaid.setFolio("ORD-13");
+        when(employeeRepo.findByEmail("cajero@nortcali.com")).thenReturn(Optional.of(employee(7L)));
+        when(restaurantRepo.findById(1L)).thenReturn(Optional.of(r));
+        when(orderRepo.findActiveOrdersForDay(eq(1L), anyList(), any(), any())).thenReturn(List.of(paid, unpaid));
+
+        assertThatThrownBy(() -> service.closeDay(1L))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("ORD-13");
+        assertThat(paid.getStatus()).isEqualTo(OrderStatus.PREPARING);
+    }
+
+    @Test
+    void closeDayAutomatically_dejaAbiertasLasDePagoPendiente() {
+        Restaurant r = restaurant(1L);
+        r.setTimezone("America/Tijuana");
+        Order paid = activeOrder(12L, r, employee(5L));
+        Order unpaid = activeOrder(13L, r, employee(5L));
+        unpaid.setPaymentMethod(null);
+        when(restaurantRepo.findById(1L)).thenReturn(Optional.of(r));
+        when(orderRepo.findActiveOrdersForDay(eq(1L), anyList(), any(), any())).thenReturn(List.of(paid, unpaid));
+
+        assertThat(service.closeDayAutomatically(1L).closedCount()).isEqualTo(1);
+        assertThat(paid.getStatus()).isEqualTo(OrderStatus.DELIVERED);
+        assertThat(unpaid.getStatus()).isEqualTo(OrderStatus.PREPARING);
+    }
+
+    @Test
+    void updateStatus_aEntregada_registraElPagoYLoPasaALaVenta() {
+        mockSecurityContext("cajero@nortcali.com");
+        Order order = orderWithStatus(20L, OrderStatus.READY);
+        order.setSource(com.nortcali.api.entity.enums.OrderSource.POS);
+        order.setTotal(new BigDecimal("100.00"));
+        when(orderRepo.findById(20L)).thenReturn(Optional.of(order));
+        when(employeeRepo.findByEmail("cajero@nortcali.com")).thenReturn(Optional.of(employee(7L)));
+
+        assertThatThrownBy(() -> service.updateStatus(1L, 20L, statusRequest("delivered")))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.READY);
+
+        PaymentRequest cash = new PaymentRequest();
+        cash.setMethod("efectivo");
+        OrderStatusUpdateRequest request = statusRequest("delivered");
+        request.setPayments(List.of(cash));
+        service.updateStatus(1L, 20L, request);
+
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.DELIVERED);
+        assertThat(order.getPayments()).hasSize(1);
+        verify(saleService).createFromOrder(eq(20L), any(), eq(PaymentMethod.EFECTIVO));
+    }
+
+    // ── cancelar ───────────────────────────────────────────────────────────────
+
+    private OrderStatusUpdateRequest cancelRequest(String reason) {
+        OrderStatusUpdateRequest r = statusRequest("cancelled");
+        r.setReason(reason);
+        return r;
+    }
+
+    private Order cancellable(OrderStatus status, Employee employee, String... roles) {
+        SecurityContext ctx = SecurityContextHolder.createEmptyContext();
+        ctx.setAuthentication(new UsernamePasswordAuthenticationToken("x@nortcali.com", null,
+                org.springframework.security.core.authority.AuthorityUtils.createAuthorityList(roles)));
+        SecurityContextHolder.setContext(ctx);
+        Order order = orderWithStatus(30L, status);
+        DiningTable table = new DiningTable();
+        table.setId(4L);
+        order.setTable(table);
+        when(orderRepo.findById(30L)).thenReturn(Optional.of(order));
+        when(employeeRepo.findByEmail("x@nortcali.com")).thenReturn(Optional.of(employee));
+        return order;
+    }
+
+    @Test
+    void cancelar_sinMotivo_seRechaza() {
+        Order order = cancellable(OrderStatus.CONFIRMED, employee(7L), "ROLE_ADMIN");
+        assertThatThrownBy(() -> service.updateStatus(1L, 30L, cancelRequest("  ")))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.CONFIRMED);
+    }
+
+    @Test
+    void cancelar_ordenActiva_registraMotivoYResponsable_yLiberaMesa() {
+        Employee cashier = employee(7L);
+        Order order = cancellable(OrderStatus.PREPARING, cashier, "ROLE_CASHIER");
+        service.updateStatus(1L, 30L, cancelRequest(" El cliente canceló "));
+
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(order.getCancelReason()).isEqualTo("El cliente canceló");
+        assertThat(order.getCancelledBy()).isSameAs(cashier);
+        assertThat(order.getCancelledAt()).isNotNull();
+        verify(diningTableService).release(4L);
+        verify(saleService, never()).voidLinkedSale(any());
+    }
+
+    @Test
+    void cancelar_entregada_porCajero_seRechaza() {
+        Order order = cancellable(OrderStatus.DELIVERED, employee(7L), "ROLE_CASHIER");
+        assertThatThrownBy(() -> service.updateStatus(1L, 30L, cancelRequest("Error")))
+                .isInstanceOf(com.nortcali.api.exception.ForbiddenException.class);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.DELIVERED);
+        verify(saleService, never()).voidLinkedSale(any());
+    }
+
+    @Test
+    void cancelar_entregada_porAdmin_anulaLaVenta_sinTocarLaMesa() {
+        Order order = cancellable(OrderStatus.DELIVERED, employee(7L), "ROLE_ADMIN");
+        service.updateStatus(1L, 30L, cancelRequest("Error al capturar"));
+
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        verify(saleService).voidLinkedSale(30L);
+        verify(diningTableService, never()).release(any());
     }
 }

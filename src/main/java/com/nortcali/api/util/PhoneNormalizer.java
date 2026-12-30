@@ -29,9 +29,15 @@ public final class PhoneNormalizer {
             digits = digits.substring(3);
         } else if (digits.length() == LOCAL_LENGTH + 2 && digits.startsWith("52")) {
             digits = digits.substring(2);
+        } else if (digits.length() == LOCAL_LENGTH + 1 && raw.trim().startsWith("+1")) {
+            // Número de EE. UU. copiado de WhatsApp (clientes de la frontera)
+            digits = digits.substring(1);
         }
         if (digits.length() != LOCAL_LENGTH) {
             throw new BusinessRuleException("El teléfono debe tener 10 dígitos");
+        }
+        if (digits.chars().distinct().count() == 1) {
+            throw new BusinessRuleException("El teléfono no es válido: escribe el número real del cliente");
         }
         return digits;
     }

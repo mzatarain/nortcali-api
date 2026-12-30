@@ -654,8 +654,10 @@ GET  /api/v1/restaurants/{restaurantId}/orders          — paginado, ?status=co
 POST /api/v1/restaurants/{restaurantId}/orders
 GET  /api/v1/restaurants/{restaurantId}/orders/{id}
 PUT  /api/v1/orders/{id}/status
+PUT  /api/v1/restaurants/{restaurantId}/orders/{id}/customer   — completa una orden "pending_phone"
+GET  /api/v1/restaurants/{restaurantId}/orders/customer-capture — ?from&to; MANAGER/ADMIN/TENANT_ADMIN
 GET  /api/v1/orders/{id}/history
-POST /api/v1/orders/{id}/payments
+PUT  /api/v1/restaurants/{restaurantId}/orders/{id}/payment    — uno o varios métodos; reemplaza el anterior
 ```
 
 > Las órdenes nacen en estado `confirmed`. El inventario se descuenta al crear la orden.
@@ -678,22 +680,25 @@ interface OrderRequest {
   orderType: OrderType;                   // requerido
   source: OrderSource;                    // requerido
   employeeId?: number;                     // ignorado — el backend usa el empleado del token; se puede omitir
-  customerId?: number;
+  customerId?: number;                    // obligatorio salvo las excepciones de API_COLLECTION.md
+  customerDataStatus?: "pending_phone" | "declined";  // solo sin customerId
+  customerReference?: string;             // máx. 80; nombre o referencia sin cliente
   driverId?: number;                      // requerido si orderType = "delivery"
-  paymentMethod?: PaymentMethod;
+  paymentMethod?: PaymentMethod;          // omitido = pendiente; se elige al entregar
   items: OrderItemRequest[];              // requerido, mínimo 1
 }
 
 interface OrderStatusUpdateRequest {
   toStatus: OrderStatus;   // requerido
   employeeId?: number;      // ignorado — el backend usa el empleado del token; se puede omitir
+  reason?: string;              // obligatorio al cancelar; máx. 200
+  payments?: PaymentRequest[];  // al entregar; obligatorio si paymentPending
 }
 
 interface PaymentRequest {
-  method: PaymentMethod;   // requerido
-  amount: string;          // requerido, > 0
+  method: PaymentMethod;   // requerido; no acepta apps ni "mixto"
+  amount?: string;         // opcional si es el único método (cubre el total)
   reference?: string;      // opcional (número de autorización, etc.)
-  registeredBy: number;    // requerido — id del empleado que registra
 }
 
 // ─── Responses ────────────────────────────────────────────────────────
@@ -726,9 +731,16 @@ interface OrderResponse {
   source: string;
   status: string;
   total: string;
-  paymentMethod: string | null;
+  paymentMethod: string | null;     // null = pendiente; "mixto" = dividido
+  paymentPending: boolean;
+  cancelReason: string | null;      // null = no cancelada, o cancelada antes de pedir motivo
+  cancelledByName: string | null;
+  cancelledAt: string | null;       // UTC
+  payments: PaymentResponse[];
   customerId: number | null;
   customerFirstName: string | null;
+  customerDataStatus: "complete" | "pending_phone" | "declined" | "not_required" | null;  // null = orden antigua
+  customerReference: string | null;
   employeeId: number;
   employeeUsername: string;
   driverId: number | null;
@@ -1262,13 +1274,15 @@ type OrderType = 'dine_in' | 'takeout' | 'delivery';
 ### OrderSource
 
 ```typescript
-type OrderSource = 'pos' | 'whatsapp' | 'phone' | 'rappi' | 'uber_eats' | 'web';
+type OrderSource = 'pos' | 'whatsapp' | 'phone' | 'rappi' | 'uber_eats' | 'didi_food' | 'web';
 ```
 
 ### PaymentMethod
 
 ```typescript
 type PaymentMethod =
+  | 'didi_food'   // lo asigna la API, como rappi y uber_eats
+  | 'mixto'       // solo en respuestas: ver payments
   | 'efectivo'
   | 'tarjeta_credito'
   | 'tarjeta_debito'

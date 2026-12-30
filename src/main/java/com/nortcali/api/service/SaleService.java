@@ -3,6 +3,8 @@ package com.nortcali.api.service;
 import com.nortcali.api.dto.request.SaleRequest;
 import com.nortcali.api.dto.response.SaleResponse;
 import com.nortcali.api.dto.response.SalesBySourceResponse;
+import com.nortcali.api.entity.Customer;
+import com.nortcali.api.entity.enums.PaymentMethod;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -22,9 +24,13 @@ public interface SaleService {
 
     List<SalesBySourceResponse> getSalesBySource(Long restaurantId, LocalDate startDate, LocalDate endDate);
 
-    void createFromOrder(Long orderId, Long employeeId);
+    void createFromOrder(Long orderId, Long employeeId, PaymentMethod paymentMethod);
 
     Optional<Long> findSaleIdByOrderId(Long orderId);
 
-    void deleteLinkedSale(Long orderId);
+    /** Anula la venta de una orden cancelada: deja de contar en reportes, pero no se borra. */
+    void voidLinkedSale(Long orderId);
+
+    /** Copia a la venta el cliente que se asignó a la orden después de cerrarla. */
+    void assignCustomerToLinkedSale(Long orderId, Customer customer);
 }

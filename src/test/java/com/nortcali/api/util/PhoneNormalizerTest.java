@@ -36,6 +36,19 @@ class PhoneNormalizerTest {
     }
 
     @Test
+    void normalize_usNumberWithPlusOne_returnsTenDigits() {
+        assertThat(PhoneNormalizer.normalize("+1 (760) 555-1234")).isEqualTo("7605551234");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0000000000", "111 111 1111", "+52 999 999 9999"})
+    void normalize_repeatedDigit_isRejectedAsFake(String raw) {
+        assertThatThrownBy(() -> PhoneNormalizer.normalize(raw))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("número real");
+    }
+
+    @Test
     void isPlaceholder_onlyMatchesPlaceholder() {
         assertThat(PhoneNormalizer.isPlaceholder(PhoneNormalizer.NO_PHONE_PLACEHOLDER)).isTrue();
         assertThat(PhoneNormalizer.isPlaceholder("6862279910")).isFalse();

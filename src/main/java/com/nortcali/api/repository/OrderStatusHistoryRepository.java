@@ -9,5 +9,4 @@ public interface OrderStatusHistoryRepository extends JpaRepository<OrderStatusH
 
     List<OrderStatusHistory> findByOrderIdOrderByChangedAtAsc(Long orderId);
 
-    void deleteByOrderId(Long orderId);
 }
