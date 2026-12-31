@@ -19,7 +19,8 @@ WHERE restaurant_id = 1 AND name IN (
     'Carne Paleta para asar', 'Chorizo', 'Jamon', 'Tocino', 'Pechuga de pollo', 'Alitas',
     'Cebolla morada', 'Chile Morrón verde', 'Queso Crema Philadelphia', 'Leche carnation clavel',
     'Margarina Table Maid', 'Aceite de cocina', 'Azucar', 'Sal', 'Ajo en polvo', 'Oregano', 'Frijoles',
-    'Pasta espaguetti', 'Galleta con chispas de chocolate');
+    'Pasta espaguetti', 'Paquete de pasta espaguetti (200 gr)', -- mismo insumo: el segundo nombre es el de RDS
+    'Galleta con chispas de chocolate');
 
 UPDATE supplies SET supply_group = 'Bebidas'
 WHERE restaurant_id = 1 AND name IN (
