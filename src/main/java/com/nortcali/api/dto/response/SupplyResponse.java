@@ -7,6 +7,7 @@ public record SupplyResponse(
         Long restaurantId,
         String name,
         String supplier,
+        String supplyGroup,
         Long unitId,
         String unitName,
         String unitAbbreviation,

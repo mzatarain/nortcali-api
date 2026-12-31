@@ -454,6 +454,8 @@ Lista empleados del restaurante.
     "id": 1,
     "restaurantId": 1,
     "name": "Harina de trigo",
+    "supplier": "Fenner",
+    "supplyGroup": "Proveedores de pizza",
     "unitId": 1,
     "unitName": "Kilogramo",
     "unitAbbreviation": "kg",
@@ -465,6 +467,8 @@ Lista empleados del restaurante.
   }
 ]
 ```
+
+`supplyGroup` es texto libre (máx. 60): cómo se compra el insumo y su pestaña en el panel. `null` = sin grupo.
 
 ### GET /api/v1/restaurants/{restaurantId}/supplies/low-stock 🔒
 
@@ -482,6 +486,8 @@ Devuelve insumos con `currentStock < minimumStock`.
 ```json
 {
   "name": "Harina de trigo",
+  "supplier": "Fenner",
+  "supplyGroup": "Proveedores de pizza",
   "unitId": 1,
   "currentStock": 25.5,
   "minimumStock": 5.0,

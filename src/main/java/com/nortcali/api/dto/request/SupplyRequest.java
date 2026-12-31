@@ -18,6 +18,10 @@ public class SupplyRequest {
     @Size(max = 150, message = "El proveedor no puede superar los 150 caracteres")
     private String supplier;
 
+    @Nullable
+    @Size(max = 60, message = "El grupo no puede superar los 60 caracteres")
+    private String supplyGroup;
+
     @NotNull(message = "La unidad de medida es obligatoria")
     private Long unitId;
 
@@ -40,6 +44,11 @@ public class SupplyRequest {
 
     public String getSupplier() { return supplier; }
     public void setSupplier(String supplier) { this.supplier = supplier; }
+
+    public String getSupplyGroup() { return supplyGroup; }
+    public void setSupplyGroup(String supplyGroup) { 
+        this.supplyGroup = supplyGroup == null || supplyGroup.isBlank() ? null : supplyGroup.trim();
+    }
 
     public Long getUnitId() { return unitId; }
     public void setUnitId(Long unitId) { this.unitId = unitId; }

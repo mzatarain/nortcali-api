@@ -16,6 +16,9 @@ public class Supply {
     @Column(length = 150)
     private String supplier;
 
+    @Column(name = "supply_group", length = 60)
+    private String supplyGroup;
+
     @Column(name = "current_stock", nullable = false, precision = 12, scale = 4)
     private BigDecimal currentStock = BigDecimal.ZERO;
 
@@ -46,6 +49,9 @@ public class Supply {
 
     public String getSupplier() { return supplier; }
     public void setSupplier(String supplier) { this.supplier = supplier; }
+
+    public String getSupplyGroup() { return supplyGroup; }
+    public void setSupplyGroup(String supplyGroup) { this.supplyGroup = supplyGroup; }
 
     public BigDecimal getCurrentStock() { return currentStock; }
     public void setCurrentStock(BigDecimal currentStock) { this.currentStock = currentStock; }
