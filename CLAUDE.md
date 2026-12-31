@@ -263,7 +263,7 @@ Todos los módulos están implementados (entities + repos + DTOs + mappers + ser
 | Empleados & Auth | `employees`, `sessions`, `employee_restaurants` (join table ManyToMany) |
 | Roles de empleado | `employee_roles` — catálogo: ADMIN, MANAGER, CASHIER, WAITER, KITCHEN, DELIVERY |
 | Menú | `menu_categories`, `menu_items`, `menu_item_variants` |
-| Inventario | `units`, `supplies`, `inventory_movements` |
+| Inventario | `units`, `supplies`, `inventory_movements`, `supply_purchases`, `supply_purchase_items` |
 | Recetas | `recipes`, `recipe_ingredients` |
 | Clientes & Delivery | `customers`, `delivery_drivers` |
 | Modificadores | `modifier_groups`, `modifiers`, `variant_modifiers`, `order_item_modifiers` |
@@ -506,6 +506,12 @@ Scripts en `src/main/resources/db/`:
 - `V14__order_notes.sql` — agrega `notes TEXT NULL` a `orders` para notas o solicitudes especiales del cliente
 - `V15` … `V36` — conversión a SaaS (tenants, billing, superadmins, legales, metas de venta, etc.); ver `SAAS-TASKS.md` en la raíz del workspace
 - `V37__superadmin_security.sql` — columnas `totp_secret`, `totp_enabled`, `totp_last_step`, `failed_login_attempts`, `locked_until` en `superadmins` + tabla `superadmin_sessions` (auditoría 2026-12-15). Aplicado en local y RDS
+- `V38__delete_test_tenant_10.sql` — borra el tenant de prueba 10 (solo datos)
+- `V39__order_customer_data.sql` — 3 columnas en `orders` para las reglas de captura de cliente
+- `V40__order_cancellation.sql` — agrega `cancelled_by` a `orders`
+- `V41__order_item_notes.sql` — agrega `notes` a `order_items`
+- `V42__supply_group.sql` — agrega `supply_group` a `supplies` y clasifica los insumos del restaurante 1 (ejecutar con `--default-character-set=utf8mb4`)
+- `V43__supply_purchases.sql` — crea `supply_purchases` y `supply_purchase_items`. V39–V43 aplicados en local y RDS (2026-12-30)
 
 Para aplicar manualmente:
 ```bash

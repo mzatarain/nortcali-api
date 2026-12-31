@@ -378,3 +378,10 @@ _(Todos los ítems de esta sección están resueltos)_
   - [ ] Pendiente de la misma auditoría: verificación de email en el registro · usuario de BD con
     privilegios mínimos en vez de `admin` · estado de suscripción en endpoints sin `{restaurantId}` ·
     enumeración de cuentas y bloqueo por cuenta en el login de empleados · emails en logs INFO
+
+- [x] **Inventario por compra — 2026-12-30** (en producción, `266fb93`)
+  - `V42`: `supplies.supply_group`, cómo se compra cada insumo
+  - `V43`: `POST /restaurants/{id}/supply-purchases` suma existencias, fija el último costo y crea el gasto en una
+    transacción. `SupplyPurchaseServiceIntegrationTest`
+  - [ ] Si a una orden no le alcanza un insumo, `OrderServiceImpl.deductRecipeIngredients` no descuenta nada de él
+  - [ ] Después, no urgente: receta de preparados (masa) que descuente sus ingredientes (`SAAS-TASKS.md`, grupo 9)

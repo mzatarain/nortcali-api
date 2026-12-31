@@ -529,6 +529,8 @@ GET    /api/v1/restaurants/{restaurantId}/supplies/low-stock
 ```typescript
 interface SupplyRequest {
   name: string;           // requerido, max 100
+  supplier?: string | null;
+  supplyGroup?: string | null;   // max 60; cómo se compra (pestaña del panel); null = sin grupo
   unitId: number;         // requerido
   currentStock: string;   // requerido, >= 0
   minimumStock: string;   // requerido, >= 0
@@ -540,6 +542,8 @@ interface SupplyResponse {
   id: number;
   restaurantId: number;
   name: string;
+  supplier: string | null;
+  supplyGroup: string | null;
   unitId: number;
   unitName: string;
   unitAbbreviation: string;
@@ -548,6 +552,39 @@ interface SupplyResponse {
   unitCost: string;
   isActive: boolean;
   isBelowMinimum: boolean;   // currentStock < minimumStock
+}
+```
+
+### Inventario — Compras
+
+```
+POST /api/v1/restaurants/{restaurantId}/supply-purchases — ADMIN, MANAGER, TENANT_ADMIN
+```
+
+Suma existencias, fija el costo al último precio y crea el gasto (opcional) en una sola transacción.
+
+```typescript
+interface SupplyPurchaseItemRequest {
+  supplyId: number;
+  quantity: string;       // > 0, máx. 3 decimales
+  totalCost: string;      // pagado por el renglón completo, máx. 2 decimales
+  minimumStock?: string;  // sin valor = conservar el actual
+}
+
+interface SupplyPurchaseRequest {
+  purchaseDate: string;               // "YYYY-MM-DD", no futura
+  place: string;                      // max 100; es el concepto del gasto
+  expenseCategoryId: number | null;   // null = no crear gasto
+  items: SupplyPurchaseItemRequest[];
+}
+
+interface SupplyPurchaseResponse {
+  id: number;
+  purchaseDate: string;
+  place: string;
+  total: string;
+  expenseId: number | null;
+  supplies: SupplyResponse[];   // ya actualizados
 }
 ```
 
