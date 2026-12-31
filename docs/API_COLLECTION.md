@@ -543,6 +543,32 @@ Lista movimientos de inventario del insumo.
 
 **Response 201** — Objeto movimiento.
 
+### POST /api/v1/restaurants/{restaurantId}/supply-purchases 🔒 (ADMIN, MANAGER, TENANT_ADMIN)
+
+Registra una compra de insumos en una sola transacción: suma existencias (movimiento `entrada`), fija `unitCost` = `totalCost / quantity` (último precio, a centavos) y, si viene `expenseCategoryId`, crea un gasto pagado por el total con `place` como concepto.
+
+**Request**
+```json
+{
+  "purchaseDate": "2026-12-30",
+  "place": "Fenner",
+  "expenseCategoryId": 6,
+  "items": [
+    { "supplyId": 3, "quantity": "5", "totalCost": "425.00", "minimumStock": "3" }
+  ]
+}
+```
+
+> `expenseCategoryId` null = no crear gasto. `minimumStock` null = conservar el actual. `totalCost` es lo pagado por el renglón completo.
+
+**Response 201** — `{ id, purchaseDate, place, total, expenseId, supplies }` (`supplies` ya actualizados).
+
+| Código | Cuándo |
+|--------|--------|
+| 400 | Sin renglones · cantidad o total ≤ 0 · fecha futura |
+| 404 | Insumo o categoría de otro restaurante |
+| 422 | Insumo repetido o inactivo |
+
 **Errores Inventario**
 | Código | Motivo |
 |--------|--------|

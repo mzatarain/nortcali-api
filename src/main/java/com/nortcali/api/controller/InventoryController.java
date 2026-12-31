@@ -1,15 +1,19 @@
 package com.nortcali.api.controller;
 
 import com.nortcali.api.dto.request.InventoryMovementRequest;
+import com.nortcali.api.dto.request.SupplyPurchaseRequest;
 import com.nortcali.api.dto.request.SupplyRequest;
 import com.nortcali.api.dto.response.InventoryMovementResponse;
+import com.nortcali.api.dto.response.SupplyPurchaseResponse;
 import com.nortcali.api.dto.response.SupplyResponse;
 import com.nortcali.api.service.InventoryMovementService;
+import com.nortcali.api.service.SupplyPurchaseService;
 import com.nortcali.api.service.SupplyService;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -21,11 +25,14 @@ public class InventoryController {
 
     private final SupplyService supplyService;
     private final InventoryMovementService movementService;
+    private final SupplyPurchaseService purchaseService;
 
     public InventoryController(SupplyService supplyService,
-                               InventoryMovementService movementService) {
+                               InventoryMovementService movementService,
+                               SupplyPurchaseService purchaseService) {
         this.supplyService = supplyService;
         this.movementService = movementService;
+        this.purchaseService = purchaseService;
     }
 
     /* =====================
@@ -85,5 +92,17 @@ public class InventoryController {
                                                                        @Valid @RequestBody InventoryMovementRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(movementService.register(restaurantId, supplyId, request));
+    }
+
+    /* =====================
+     * PURCHASES
+     * ===================== */
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'TENANT_ADMIN')")
+    @PostMapping("/restaurants/{restaurantId}/supply-purchases")
+    public ResponseEntity<SupplyPurchaseResponse> registerPurchase(@PathVariable Long restaurantId,
+                                                                   @Valid @RequestBody SupplyPurchaseRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(purchaseService.register(restaurantId, request));
     }
 }
