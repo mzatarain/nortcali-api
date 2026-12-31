@@ -1,5 +1,8 @@
 package com.nortcali.api.controller;
 
+import org.springframework.security.access.prepost.PreAuthorize;
+import com.nortcali.api.service.MenuMarginService;
+import com.nortcali.api.dto.response.MenuMarginResponse;
 import com.nortcali.api.dto.request.MenuCategoryRequest;
 import com.nortcali.api.dto.request.MenuItemRequest;
 import com.nortcali.api.dto.request.MenuItemVariantRequest;
@@ -29,15 +32,18 @@ public class MenuController {
     private final MenuItemService itemService;
     private final MenuItemVariantService variantService;
     private final RecipeService recipeService;
+    private final MenuMarginService marginService;
 
     public MenuController(MenuCategoryService categoryService,
                           MenuItemService itemService,
                           MenuItemVariantService variantService,
-                          RecipeService recipeService) {
+                          RecipeService recipeService,
+                          MenuMarginService marginService) {
         this.categoryService = categoryService;
         this.itemService = itemService;
         this.variantService = variantService;
         this.recipeService = recipeService;
+        this.marginService = marginService;
     }
 
     /* =====================
@@ -174,5 +180,15 @@ public class MenuController {
                                                                @PathVariable Long itemId,
                                                                @Valid @RequestBody RecipeRequest request) {
         return ResponseEntity.ok(recipeService.createOrUpdate(restaurantId, itemId, request));
+    }
+
+    /* =====================
+     * COSTS AND MARGINS
+     * ===================== */
+
+    @PreAuthorize("hasAnyRole('ADMIN','MANAGER','TENANT_ADMIN')")
+    @GetMapping("/restaurants/{restaurantId}/menu/margins")
+    public ResponseEntity<List<MenuMarginResponse>> getMargins(@PathVariable Long restaurantId) {
+        return ResponseEntity.ok(marginService.getMargins(restaurantId));
     }
 }

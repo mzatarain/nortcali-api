@@ -102,7 +102,7 @@ class RecipeServiceImplTest {
         // calculatedCost = 0.5 * 20 = 10.00
 
         when(menuItemRepo.findById(menuItemId)).thenReturn(Optional.of(menuItem(menuItemId)));
-        when(recipeRepo.findByMenuItemIdAndIsActiveTrue(menuItemId)).thenReturn(Optional.empty());
+        when(recipeRepo.findByMenuItemIdAndVariantIdIsNullAndIsActiveTrue(menuItemId)).thenReturn(Optional.empty());
         when(lookup.supply(anyLong(), eq(2L))).thenReturn(supply(2L, unitCost));
         when(unitRepo.findById(3L)).thenReturn(Optional.of(unit(3L)));
 
@@ -136,7 +136,7 @@ class RecipeServiceImplTest {
         existingRecipe.getIngredients().add(oldIngredient);
 
         when(menuItemRepo.findById(menuItemId)).thenReturn(Optional.of(menuItem(menuItemId)));
-        when(recipeRepo.findByMenuItemIdAndIsActiveTrue(menuItemId)).thenReturn(Optional.of(existingRecipe));
+        when(recipeRepo.findByMenuItemIdAndVariantIdIsNullAndIsActiveTrue(menuItemId)).thenReturn(Optional.of(existingRecipe));
         when(lookup.supply(anyLong(), eq(2L))).thenReturn(supply(2L, new BigDecimal("15.00")));
         when(unitRepo.findById(3L)).thenReturn(Optional.of(unit(3L)));
         when(recipeRepo.save(any(Recipe.class))).thenReturn(existingRecipe);
@@ -176,7 +176,7 @@ class RecipeServiceImplTest {
         req.setIngredients(List.of(ing1, ing2));
 
         when(menuItemRepo.findById(menuItemId)).thenReturn(Optional.of(menuItem(menuItemId)));
-        when(recipeRepo.findByMenuItemIdAndIsActiveTrue(menuItemId)).thenReturn(Optional.empty());
+        when(recipeRepo.findByMenuItemIdAndVariantIdIsNullAndIsActiveTrue(menuItemId)).thenReturn(Optional.empty());
         when(lookup.supply(anyLong(), eq(2L))).thenReturn(supply(2L, new BigDecimal("5.00")));
         when(lookup.supply(anyLong(), eq(4L))).thenReturn(supply(4L, new BigDecimal("4.00")));
         when(unitRepo.findById(3L)).thenReturn(Optional.of(unit(3L)));
@@ -214,7 +214,7 @@ class RecipeServiceImplTest {
     void createOrUpdate_insumoNoEncontrado_lanzaResourceNotFoundException() {
         Long menuItemId = 1L;
         when(menuItemRepo.findById(menuItemId)).thenReturn(Optional.of(menuItem(menuItemId)));
-        when(recipeRepo.findByMenuItemIdAndIsActiveTrue(menuItemId)).thenReturn(Optional.empty());
+        when(recipeRepo.findByMenuItemIdAndVariantIdIsNullAndIsActiveTrue(menuItemId)).thenReturn(Optional.empty());
         when(lookup.supply(anyLong(), eq(99L))).thenThrow(new ResourceNotFoundException("Supply", 99L));
 
         assertThatThrownBy(() -> service.createOrUpdate(RESTAURANT_ID, menuItemId, requestWith(1, 99L, BigDecimal.ONE, 1L)))

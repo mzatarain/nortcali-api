@@ -368,6 +368,7 @@ Todos los módulos están implementados (entities + repos + DTOs + mappers + ser
 - `GET/POST/PUT/DELETE /api/v1/restaurants/{restaurantId}/menu-items/{itemId}/variants`
 - `GET/POST            /api/v1/restaurants/{restaurantId}/menu-items/{itemId}/recipe` — receta base del ítem (sin variante)
 - `GET                 /api/v1/restaurants/{restaurantId}/menu-items/{itemId}/recipes` — todas las recetas activas del ítem (base + por variante)
+- `GET                 /api/v1/restaurants/{restaurantId}/menu/margins` — costo y margen por variante, combo y promoción (ADMIN/MANAGER/TENANT_ADMIN). Usa el costo **vigente** del insumo, no `calculatedCost`; un combo con variante a elección devuelve un rango; `costStatus`: `complete` | `base_only` | `missing`
 
 ### Unidades de medida
 - `GET/POST/PUT        /api/v1/units`

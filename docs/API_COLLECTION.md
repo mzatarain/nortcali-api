@@ -686,6 +686,39 @@ Upsert — crea o reemplaza la receta activa del platillo.
 
 **Response 200/201** — Objeto receta actualizado con `totalCost` calculado.
 
+### Costos y margen
+
+#### GET /api/v1/restaurants/{restaurantId}/menu/margins 🔒
+
+Roles: ADMIN, MANAGER, TENANT_ADMIN. Una fila por variante activa, combo activo y promoción vigente.
+Costo = receta base + adiciones de la variante, con el costo actual de cada insumo.
+
+**Response 200**
+```json
+[
+  {
+    "kind": "promotion",
+    "id": 2,
+    "name": "Pizza mediana de pepperoni y Pizza mediana de especialidad",
+    "variantName": null,
+    "categoryName": null,
+    "salePrice": 340.00,
+    "costMin": 87.03,
+    "costMax": 113.82,
+    "marginMin": 226.18,
+    "marginMax": 252.97,
+    "costStatus": "base_only",
+    "missingRecipes": []
+  }
+]
+```
+
+- `kind`: `item` (`id` = variante) | `combo` | `promotion`.
+- `costMin` ≠ `costMax` cuando el combo o la promoción deja la variante a elección.
+- `costStatus`: `complete`; `base_only` (alguna variante solo tiene la receta base); `missing` (falta la
+  receta de los platillos en `missingRecipes`; costos y márgenes van en `null`).
+- `salePrice` es `null` en promociones `porcentaje` y `2x1` con alguna variante a elección. En `2x1` es la más cara de cada par.
+
 **Errores Menú**
 | Código | Motivo |
 |--------|--------|

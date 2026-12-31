@@ -52,7 +52,7 @@ public class RecipeServiceImpl implements RecipeService {
     @Transactional(readOnly = true)
     public RecipeResponse getByMenuItem(Long restaurantId, Long menuItemId) {
         requireMenuItemInRestaurant(restaurantId, menuItemId);
-        Recipe recipe = recipeRepo.findByMenuItemIdAndIsActiveTrue(menuItemId)
+        Recipe recipe = recipeRepo.findByMenuItemIdAndVariantIdIsNullAndIsActiveTrue(menuItemId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Receta activa no encontrada para el platillo con id " + menuItemId));
         return mapper.toResponse(recipe);
@@ -78,7 +78,7 @@ public class RecipeServiceImpl implements RecipeService {
             recipe = recipeRepo.findByMenuItemIdAndVariantIdAndIsActiveTrue(menuItemId, request.getVariantId())
                     .orElse(new Recipe());
         } else {
-            recipe = recipeRepo.findByMenuItemIdAndIsActiveTrue(menuItemId)
+            recipe = recipeRepo.findByMenuItemIdAndVariantIdIsNullAndIsActiveTrue(menuItemId)
                     .orElse(new Recipe());
         }
 
