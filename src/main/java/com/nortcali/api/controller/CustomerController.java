@@ -29,8 +29,9 @@ public class CustomerController {
         return ResponseEntity.ok(customerService.getByRestaurant(restaurantId));
     }
 
+    // CASHIER incluido: es quien identifica a los clientes sin compras recientes y les escribe por WhatsApp
     @GetMapping("/purchase-stats")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'TENANT_ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'TENANT_ADMIN', 'CASHIER')")
     public ResponseEntity<List<CustomerPurchaseStatsResponse>> getPurchaseStats(@PathVariable Long restaurantId) {
         return ResponseEntity.ok(customerService.getPurchaseStats(restaurantId));
     }

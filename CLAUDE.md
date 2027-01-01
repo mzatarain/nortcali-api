@@ -384,7 +384,7 @@ Todos los módulos están implementados (entities + repos + DTOs + mappers + ser
 
 ### Clientes
 - `GET/POST/PUT/DELETE /api/v1/restaurants/{restaurantId}/customers`
-- `GET .../customers/purchase-stats` — compras por cliente (órdenes `delivered`); ADMIN/MANAGER/TENANT_ADMIN
+- `GET .../customers/purchase-stats` — compras por cliente (órdenes `delivered`); ADMIN/MANAGER/TENANT_ADMIN/CASHIER
 
 ### Delivery
 - `GET/POST/PUT/DELETE /api/v1/restaurants/{restaurantId}/drivers`

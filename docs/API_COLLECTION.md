@@ -780,7 +780,7 @@ Costo = receta base + adiciones de la variante, con el costo actual de cada insu
 
 ### GET /api/v1/restaurants/{restaurantId}/customers/purchase-stats 🔒
 
-Solo `ADMIN`, `MANAGER` y `TENANT_ADMIN` (403 para los demás). Compras por cliente activo, contando solo órdenes
+Solo `ADMIN`, `MANAGER`, `TENANT_ADMIN` y `CASHIER` (403 para los demás). Compras por cliente activo, contando solo órdenes
 `delivered`. Los clientes sin compras no aparecen. Fechas en UTC. `customers.totalOrders` no se actualiza: usar esto.
 
 **Response 200**

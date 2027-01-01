@@ -8,6 +8,7 @@ import com.nortcali.api.entity.Session;
 import com.nortcali.api.entity.Tenant;
 import com.nortcali.api.repository.EmployeeRepository;
 import com.nortcali.api.repository.SessionRepository;
+import com.nortcali.api.service.CustomerService;
 import com.nortcali.api.service.RestaurantService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -59,6 +60,7 @@ class RestaurantAccessIntegrationTest {
     @MockitoBean SessionRepository sessionRepo;
     // Solo se prueba autorización: el service devuelve null → 200 vacío
     @MockitoBean RestaurantService restaurantService;
+    @MockitoBean CustomerService customerService;
 
     // USERNAME: campo interno, ya no usado para login (Fase 2). EMAIL es el identificador.
     private static final String USERNAME = "cajero1";
@@ -151,6 +153,18 @@ class RestaurantAccessIntegrationTest {
                         .content("{}"))
                 .andExpect(status().isForbidden());
         mockMvc.perform(get("/api/v1/restaurants")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void cajero_leeComprasPorClienteSoloDeSuRestaurante() throws Exception {
+        String token = login();
+
+        mockMvc.perform(get("/api/v1/restaurants/" + OWN_RESTAURANT_ID + "/customers/purchase-stats")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/restaurants/" + OTHER_RESTAURANT_ID + "/customers/purchase-stats")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isForbidden());
     }

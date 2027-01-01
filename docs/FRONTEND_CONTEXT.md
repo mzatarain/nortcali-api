@@ -620,7 +620,7 @@ interface InventoryMovementResponse {
 
 ```
 GET    /api/v1/restaurants/{restaurantId}/customers
-GET    /api/v1/restaurants/{restaurantId}/customers/purchase-stats — compras por cliente; MANAGER/ADMIN/TENANT_ADMIN
+GET    /api/v1/restaurants/{restaurantId}/customers/purchase-stats — compras por cliente; MANAGER/ADMIN/TENANT_ADMIN/CASHIER
 POST   /api/v1/restaurants/{restaurantId}/customers
 PUT    /api/v1/restaurants/{restaurantId}/customers/{id}
 DELETE /api/v1/restaurants/{restaurantId}/customers/{id}
